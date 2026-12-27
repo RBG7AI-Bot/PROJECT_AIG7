@@ -1,0 +1,51 @@
+# PROJECT AIG7
+
+OpenRouter 기반 AI 챗봇 웹앱입니다. Next.js(App Router, TypeScript)로 만들었고, Vercel에 배포됩니다.
+
+API 키가 아직 설정되지 않은 상태에서는 **데모 모드**로 동작해 안내 답변을 돌려줍니다. 키를 설정하면 실제 AI 답변이 시작됩니다.
+
+## 로컬에서 실행하기
+
+```bash
+npm install
+cp .env.example .env.local   # .env.local 에 실제 키 입력
+npm run dev
+```
+
+브라우저에서 http://localhost:3000 을 열면 됩니다.
+
+## 환경 변수
+
+| 이름 | 설명 | 기본값 |
+| --- | --- | --- |
+| `OPENROUTER_API_KEY` | OpenRouter API 키. https://openrouter.ai/keys 에서 발급 | (없으면 데모 모드) |
+| `OPENROUTER_MODEL` | 사용할 모델 ID | `openrouter/free` |
+
+키는 코드나 저장소에 절대 넣지 마세요. 로컬에서는 `.env.local`, 배포 환경에서는 Vercel 환경 변수로만 관리합니다.
+
+## Vercel 배포
+
+이 저장소는 Vercel 프로젝트 `project_aig7`에 연결되어 있어, `main` 브랜치에 push하면 자동으로 배포됩니다.
+
+실제 AI 답변을 켜려면:
+
+1. Vercel 대시보드에서 프로젝트 `project_aig7` 열기
+2. **Settings > Environment Variables** 에서 `OPENROUTER_API_KEY` 등록 (Production 포함)
+3. 필요하면 `OPENROUTER_MODEL`도 등록
+4. **Deployments** 탭에서 최신 배포를 **Redeploy** 하거나, 새 커밋을 push
+
+## 구조
+
+- `app/page.tsx` — 채팅 화면 (메시지 목록, 입력, 로딩/오류 상태)
+- `app/api/chat/route.ts` — OpenRouter 호출 API 라우트 (`POST /api/chat`)
+- `app/globals.css` — 스타일
+- `app/layout.tsx` — 루트 레이아웃과 메타데이터
+
+## VS Code에서 이어서 작업하기
+
+1. VS Code에서 이 저장소를 clone 하거나, 이미 받아둔 폴더에서 `git pull` 하기
+2. 터미널에서 `npm install` 후 `npm run dev` 로 로컬 실행 확인
+3. Copilot Chat(`Ctrl+Alt+I`, Mac은 `Cmd+Alt+I`)을 열어 코드 설명, 기능 추가, 버그 수정을 요청하기
+4. 변경 사항을 커밋하고 push하면 Vercel이 자동으로 다시 배포합니다
+
+다음에 해볼 만한 것: 대화 기록 저장, 모델 선택 UI, 답변 스트리밍, 마크다운 렌더링.
