@@ -11,7 +11,7 @@ type Message = {
 const WELCOME: Message = {
   role: "assistant",
   content:
-    "안녕하세요! PROJECT AIG7 챗봇입니다. 무엇이든 물어보세요.\n\n아직 API 키가 연결되지 않았다면 데모 모드로 답해드리고, 키를 설정하면 실제 AI 답변이 시작됩니다.",
+    "안녕하세요! 👋 PROJECT AIG7 챗봇이에요.\n궁금한 건 뭐든 편하게 물어보세요. 함께 이야기해요! 🌸",
 };
 
 export default function Home() {
@@ -89,9 +89,9 @@ export default function Home() {
   return (
     <main className="chat-shell">
       <header className="chat-header">
-        <span className="badge">AI CHATBOT</span>
+        <span className="badge">🌸 AI CHATBOT</span>
         <h1>PROJECT AIG7</h1>
-        <p>OpenRouter 기반 AI 챗봇 웹앱</p>
+        <p>궁금한 건 뭐든 편하게 물어보세요</p>
       </header>
 
       <div className="message-list" ref={listRef} aria-live="polite">
@@ -125,7 +125,7 @@ export default function Home() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={onKeyDown}
-          placeholder="메시지를 입력하세요. Enter로 전송, Shift+Enter로 줄바꿈"
+          placeholder="궁금한 걸 적어보세요 💬"
           rows={1}
           aria-label="메시지 입력"
         />
