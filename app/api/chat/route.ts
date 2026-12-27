@@ -42,7 +42,9 @@ export async function POST(request: Request) {
     );
   }
 
-  const apiKey = process.env.OPENROUTER_API_KEY?.trim();
+  const apiKey = (
+    process.env.OPENROUTER_API_KEY || process.env.OPENROUTER_API_key
+  )?.trim();
   if (!apiKey) {
     // 데모 모드: 키가 없어도 배포된 앱이 끝까지 동작하도록 안내 답변을 돌려준다.
     return NextResponse.json({ reply: DEMO_REPLY, demo: true });
