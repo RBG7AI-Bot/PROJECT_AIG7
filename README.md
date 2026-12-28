@@ -20,6 +20,9 @@ npm run dev
 | --- | --- | --- |
 | `OPENROUTER_API_KEY` | OpenRouter API 키. https://openrouter.ai/keys 에서 발급 | (없으면 데모 모드) |
 | `OPENROUTER_MODEL` | 사용할 모델 ID | `z-ai/glm-5.3:free` (실패 시 `openrouter/free`로 자동 재시도) |
+| `OPENROUTER_MODELS` | 화면에서 고를 수 있는 모델 목록, 쉼표 구분 (선택) | 무료 모델 4개 |
+| `RATE_LIMIT_PER_MINUTE` | IP별 분당 요청 수 | `10` |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | 횟수 제한과 평가 집계 저장 (선택) | (없으면 메모리와 로그) |
 | `NAVER_CLIENT_ID` | 네이버 검색 API Client ID (선택). 네이버 클라우드 플랫폼 콘솔 > NAVER API HUB에서 발급 | (없으면 검색 없이 답변) |
 | `NAVER_CLIENT_SECRET` | 네이버 검색 API Client Secret (선택) | (없으면 검색 없이 답변) |
 
@@ -42,6 +45,8 @@ npm run dev
 
 - `app/page.tsx` — 채팅 화면 (메시지 목록, 입력, 로딩/오류 상태)
 - `app/api/chat/route.ts` — OpenRouter 호출 API 라우트 (`POST /api/chat`, 스트리밍 응답)
+- `app/api/models`, `app/api/feedback` — 모델 목록, 좋아요/싫어요 집계
+- `lib/server.ts` — 모델 목록, 요청 횟수 제한, Redis 호출
 - `lib/naver-search.ts` — 네이버 검색 API(NAVER API HUB) 연동 (서버 전용, 키 없으면 비활성)
 - `app/globals.css` — 스타일
 - `app/layout.tsx` — 루트 레이아웃과 메타데이터
@@ -53,4 +58,4 @@ npm run dev
 3. Copilot Chat(`Ctrl+Alt+I`, Mac은 `Cmd+Alt+I`)을 열어 코드 설명, 기능 추가, 버그 수정을 요청하기
 4. 변경 사항을 커밋하고 push하면 Vercel이 자동으로 다시 배포합니다
 
-다음에 해볼 만한 것: 대화 기록 저장, 모델 선택 UI, 답변 스트리밍, 마크다운 렌더링.
+대화 기록은 브라우저(localStorage)에만 저장됩니다.

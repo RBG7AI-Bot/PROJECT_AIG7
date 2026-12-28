@@ -1,58 +1,221 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import {
+  type ComponentPropsWithoutRef,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
+import rehypeHighlight from "rehype-highlight";
+import remarkGfm from "remark-gfm";
 
 type Message = {
   role: "user" | "assistant";
   content: string;
   error?: boolean;
+  stopped?: boolean;
+  model?: string;
+  rating?: "up" | "down";
 };
 
-const WELCOME: Message = {
-  role: "assistant",
-  content:
-    "안녕하세요! 👋 PROJECT AIG7 챗봇이에요.\n궁금한 건 뭐든 편하게 물어보세요. 함께 이야기해요! 🌸",
+type Conversation = {
+  id: string;
+  title: string;
+  messages: Message[];
+  updatedAt: number;
+};
+
+const STORAGE_KEY = "aig7-conversations-v1";
+const MODEL_KEY = "aig7-model";
+const NEW_TITLE = "새 대화";
+const MAX_CONVERSATIONS = 30;
+const MAX_INPUT_CHARS = 4000;
+
+const EXAMPLES = [
+  "이 챗봇으로 무엇을 할 수 있나요?",
+  "간단한 자기소개 글을 써줘",
+  "오늘 저녁 메뉴 세 가지 추천해줘",
+  "'만나서 반갑습니다'를 영어로 번역해줘",
+];
+
+function createConversation(): Conversation {
+  return {
+    id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    title: NEW_TITLE,
+    messages: [],
+    updatedAt: Date.now(),
+  };
+}
+
+function loadState(): { conversations: Conversation[]; activeId: string } {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as {
+      conversations?: Conversation[];
+      activeId?: string;
+    } | null;
+    const conversations = (saved?.conversations ?? []).filter(
+      (c) => c && typeof c.id === "string" && Array.isArray(c.messages),
+    );
+    if (conversations.length > 0) {
+      const found = conversations.some((c) => c.id === saved?.activeId);
+      return {
+        conversations,
+        activeId: found ? (saved?.activeId as string) : conversations[0].id,
+      };
+    }
+  } catch {
+    // 저장소를 읽을 수 없거나 값이 깨졌으면 새 대화로 시작한다.
+  }
+  const first = createConversation();
+  return { conversations: [first], activeId: first.id };
+}
+
+function CopyButton({ getText, label }: { getText: () => string; label: string }) {
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(getText());
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // 클립보드 권한이 없으면 아무것도 하지 않는다.
+    }
+  }
+
+  return (
+    <button type="button" className="text-button" onClick={() => void copy()}>
+      {copied ? "복사됨" : label}
+    </button>
+  );
+}
+
+function CodeBlock({
+  node: _node,
+  ...props
+}: ComponentPropsWithoutRef<"pre"> & { node?: unknown }) {
+  const ref = useRef<HTMLPreElement>(null);
+  return (
+    <div className="code-block">
+      <CopyButton label="코드 복사" getText={() => ref.current?.innerText ?? ""} />
+      <pre ref={ref} {...props} />
+    </div>
+  );
+}
+
+const MARKDOWN_COMPONENTS: Components = {
+  pre: CodeBlock,
+  a: ({ node: _node, ...props }) => (
+    <a {...props} target="_blank" rel="noopener noreferrer" />
+  ),
 };
 
 export default function Home() {
-  const [messages, setMessages] = useState<Message[]>([WELCOME]);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [activeId, setActiveId] = useState("");
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [models, setModels] = useState<string[]>([]);
+  const [model, setModel] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  // 사용자가 위로 스크롤해 이전 내용을 읽는 중이면 자동 스크롤하지 않는다.
+  const stickToBottomRef = useRef(true);
+
+  const active = conversations.find((c) => c.id === activeId);
+  const messages = active?.messages ?? [];
+  const ready = active !== undefined;
+
+  // localStorage는 브라우저에만 있으므로 첫 렌더 이후에 읽는다.
+  useEffect(() => {
+    const state = loadState();
+    setConversations(state.conversations);
+    setActiveId(state.activeId);
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/models")
+      .then((res) => res.json())
+      .then((data: { models: string[] }) => {
+        let saved: string | null = null;
+        try {
+          saved = localStorage.getItem(MODEL_KEY);
+        } catch {}
+        setModels(data.models);
+        setModel(
+          saved && data.models.includes(saved) ? saved : data.models[0],
+        );
+      })
+      // 목록을 못 받으면 선택 상자 없이 서버 기본 모델을 쓴다.
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!ready || loading) return;
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ conversations, activeId }),
+      );
+    } catch {
+      // 용량 초과 등으로 저장하지 못해도 대화는 계속할 수 있다.
+    }
+  }, [conversations, activeId, ready, loading]);
 
   useEffect(() => {
     const el = listRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages, loading]);
+    if (el && stickToBottomRef.current) el.scrollTop = el.scrollHeight;
+  }, [messages]);
 
-  async function send() {
-    const text = input.trim();
-    if (!text || loading) return;
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [input]);
 
-    const nextMessages: Message[] = [
-      ...messages,
-      { role: "user", content: text },
-    ];
-    // 답변이 흘러 들어올 빈 말풍선을 먼저 만들어 둔다.
-    setMessages([...nextMessages, { role: "assistant", content: "" }]);
-    setInput("");
+  function updateConversation(
+    id: string,
+    update: (c: Conversation) => Conversation,
+  ) {
+    setConversations((prev) => prev.map((c) => (c.id === id ? update(c) : c)));
+  }
+
+  async function requestReply(id: string, history: Message[]) {
+    const controller = new AbortController();
+    abortRef.current = controller;
+    stickToBottomRef.current = true;
     setLoading(true);
+    updateConversation(id, (c) => ({
+      ...c,
+      messages: [...history, { role: "assistant", content: "" }],
+      updatedAt: Date.now(),
+    }));
 
-    const updateLast = (update: (m: Message) => Message) =>
-      setMessages((prev) =>
-        prev.map((m, i) => (i === prev.length - 1 ? update(m) : m)),
-      );
+    // 마지막 메시지(작성 중인 답변)만 갱신한다.
+    const patchReply = (patch: Partial<Message>) =>
+      updateConversation(id, (c) => ({
+        ...c,
+        messages: c.messages.map((m, i) =>
+          i === c.messages.length - 1 ? { ...m, ...patch } : m,
+        ),
+      }));
 
+    let reply = "";
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          messages: nextMessages
-            .filter((m) => !m.error && m.content.trim().length > 0)
+          model: model || undefined,
+          messages: history
+            .filter((m) => !m.error)
             .map(({ role, content }) => ({ role, content })),
         }),
+        signal: controller.signal,
       });
 
       if (!res.ok || !res.body) {
@@ -62,104 +225,347 @@ export default function Home() {
         throw new Error(data?.error ?? "서버 응답을 받지 못했어요.");
       }
 
+      patchReply({ model: res.headers.get("X-Model") ?? undefined });
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
-      let received = "";
-      for (;;) {
+      while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        const chunk = decoder.decode(value, { stream: true });
-        if (chunk) {
-          received += chunk;
-          updateLast((m) => ({ ...m, content: m.content + chunk }));
-        }
-      }
-      const tail = decoder.decode();
-      if (tail) {
-        received += tail;
-        updateLast((m) => ({ ...m, content: m.content + tail }));
+        reply += decoder.decode(value, { stream: true });
+        patchReply({ content: reply });
       }
 
-      if (!received.trim()) {
+      if (!reply.trim()) {
         throw new Error("AI 답변을 받지 못했어요. 다시 시도해주세요.");
       }
     } catch (err) {
-      updateLast((m) => ({
-        role: "assistant",
-        error: true,
-        content: m.content
-          ? `${m.content}\n\n(답변을 받는 중에 문제가 생겼어요.)`
-          : err instanceof Error
-            ? `죄송해요, 문제가 생겼어요. ${err.message}`
-            : "죄송해요, 문제가 생겼어요. 잠시 후 다시 시도해주세요.",
-      }));
+      if (controller.signal.aborted) {
+        patchReply({ content: reply, stopped: true });
+      } else {
+        // fetch의 네트워크 오류(TypeError)는 브라우저의 영어 문구라 바꿔서 보여준다.
+        const reason =
+          err instanceof TypeError
+            ? "네트워크 연결을 확인하고 다시 시도해주세요."
+            : err instanceof Error
+              ? err.message
+              : "잠시 후 다시 시도해주세요.";
+        patchReply({
+          error: true,
+          content: reply
+            ? `${reply}\n\n(답변을 받는 중에 문제가 생겼어요.)`
+            : `죄송해요, 문제가 생겼어요. ${reason}`,
+        });
+      }
     } finally {
+      abortRef.current = null;
       setLoading(false);
       textareaRef.current?.focus();
     }
   }
 
+  function selectModel(next: string) {
+    setModel(next);
+    try {
+      localStorage.setItem(MODEL_KEY, next);
+    } catch {}
+  }
+
+  async function rate(index: number, rating: "up" | "down") {
+    if (!active) return;
+    const id = active.id;
+    const setRating = (value?: "up" | "down") =>
+      updateConversation(id, (c) => ({
+        ...c,
+        messages: c.messages.map((m, i) =>
+          i === index ? { ...m, rating: value } : m,
+        ),
+      }));
+    setRating(rating);
+    try {
+      const res = await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rating, model: active.messages[index].model }),
+      });
+      // 저장에 실패하면 다시 누를 수 있게 되돌린다.
+      if (!res.ok) setRating(undefined);
+    } catch {
+      setRating(undefined);
+    }
+  }
+
+  function send(text: string) {
+    const content = text.trim();
+    if (!content || loading || !active) return;
+
+    const history: Message[] = [...active.messages, { role: "user", content }];
+    if (active.messages.length === 0) {
+      const title = content.length > 24 ? `${content.slice(0, 24)}…` : content;
+      updateConversation(active.id, (c) => ({ ...c, title }));
+    }
+    setInput("");
+    void requestReply(active.id, history);
+  }
+
+  function retry() {
+    if (loading || !active) return;
+    // 실패한 답변을 빼고 같은 질문을 다시 보낸다.
+    void requestReply(active.id, active.messages.slice(0, -1));
+  }
+
+  function startNewChat() {
+    if (loading) return;
+    setSidebarOpen(false);
+    if (active && active.messages.length === 0) return;
+    const next = createConversation();
+    setConversations((prev) => [next, ...prev].slice(0, MAX_CONVERSATIONS));
+    setActiveId(next.id);
+    textareaRef.current?.focus();
+  }
+
+  function selectChat(id: string) {
+    if (loading) return;
+    stickToBottomRef.current = true;
+    setActiveId(id);
+    setSidebarOpen(false);
+  }
+
+  function deleteChat(target: Conversation) {
+    if (loading) return;
+    if (!window.confirm(`'${target.title}' 대화를 삭제할까요?`)) return;
+    const rest = conversations.filter((c) => c.id !== target.id);
+    const next = rest.length > 0 ? rest : [createConversation()];
+    setConversations(next);
+    if (target.id === activeId) setActiveId(next[0].id);
+  }
+
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      void send();
+      send(input);
     }
   }
 
   return (
-    <main className="chat-shell">
-      <header className="chat-header">
-        <span className="badge">🌸 AI CHATBOT</span>
-        <h1>PROJECT AIG7</h1>
-        <p>궁금한 건 뭐든 편하게 물어보세요</p>
-      </header>
-
-      <div className="message-list" ref={listRef} aria-live="polite">
-        {messages.map((m, i) => (
-          <div key={i} className={`message-row ${m.role}`}>
-            <div className={`bubble${m.error ? " error" : ""}`}>
-              {m.content ? (
-                m.content
-              ) : (
-                <span className="typing" aria-label="답변 작성 중">
-                  <span />
-                  <span />
-                  <span />
-                </span>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <form
-        className="composer"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void send();
-        }}
+    <div className="app-layout">
+      <aside
+        id="chat-sidebar"
+        className={`sidebar${sidebarOpen ? " open" : ""}`}
+        aria-label="대화 목록"
       >
-        <textarea
-          ref={textareaRef}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={onKeyDown}
-          placeholder="궁금한 걸 적어보세요 💬"
-          rows={1}
-          aria-label="메시지 입력"
-        />
         <button
-          type="submit"
-          className="send-button"
-          disabled={loading || input.trim().length === 0}
+          type="button"
+          className="new-chat"
+          onClick={startNewChat}
+          disabled={loading}
         >
-          {loading ? "전송 중…" : "보내기"}
+          + 새 대화
         </button>
-      </form>
+        <ul>
+          {[...conversations]
+            .sort((a, b) => b.updatedAt - a.updatedAt)
+            .map((c) => (
+              <li key={c.id} className={c.id === activeId ? "active" : ""}>
+                <button
+                  type="button"
+                  className="chat-title"
+                  onClick={() => selectChat(c.id)}
+                  disabled={loading}
+                  aria-current={c.id === activeId}
+                >
+                  {c.title}
+                </button>
+                <button
+                  type="button"
+                  className="chat-delete"
+                  onClick={() => deleteChat(c)}
+                  disabled={loading}
+                  aria-label={`${c.title} 삭제`}
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+        </ul>
+        <p className="sidebar-note">대화는 이 브라우저에만 저장됩니다.</p>
+      </aside>
 
-      <footer className="chat-footer">
-        AI 답변은 부정확할 수 있습니다. 중요한 내용은 꼭 확인하세요.
-      </footer>
-    </main>
+      <main className="chat-shell">
+        <button
+          type="button"
+          className="menu-toggle"
+          onClick={() => setSidebarOpen((open) => !open)}
+          aria-expanded={sidebarOpen}
+          aria-controls="chat-sidebar"
+        >
+          {sidebarOpen ? "닫기" : "대화 목록"}
+        </button>
+
+        <header className="chat-header">
+          <span className="badge">🌸 AI CHATBOT</span>
+          <h1>PROJECT AIG7</h1>
+          <p>궁금한 건 뭐든 편하게 물어보세요</p>
+        </header>
+
+        {/* 스트리밍 중에는 스크린리더가 조각마다 읽지 않도록 알림을 끈다. */}
+        <div
+          className="message-list"
+          ref={listRef}
+          aria-live={loading ? "off" : "polite"}
+          aria-busy={loading}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            stickToBottomRef.current =
+              el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          }}
+        >
+          {ready && messages.length === 0 && (
+            <div className="empty-state">
+              <p>
+                안녕하세요! 👋 PROJECT AIG7 챗봇이에요.
+                <br />
+                궁금한 건 뭐든 편하게 물어보세요. 함께 이야기해요! 🌸
+              </p>
+              <div className="examples">
+                {EXAMPLES.map((example) => (
+                  <button
+                    type="button"
+                    key={example}
+                    onClick={() => send(example)}
+                  >
+                    {example}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {messages.map((m, i) => {
+            const isLast = i === messages.length - 1;
+            const writing = loading && isLast && m.role === "assistant";
+            return (
+              <div key={i} className={`message-row ${m.role}`}>
+                <div
+                  className={`bubble${m.error ? " error" : ""}${
+                    m.role === "assistant" ? " markdown" : ""
+                  }`}
+                >
+                  {m.role === "user" ? (
+                    m.content
+                  ) : writing && !m.content ? (
+                    <span className="typing" aria-label="답변 작성 중">
+                      <span />
+                      <span />
+                      <span />
+                    </span>
+                  ) : (
+                    <ReactMarkdown
+                      remarkPlugins={[remarkGfm]}
+                      rehypePlugins={[rehypeHighlight]}
+                      components={MARKDOWN_COMPONENTS}
+                    >
+                      {m.content}
+                    </ReactMarkdown>
+                  )}
+                  {m.stopped && <p className="note">답변이 중지되었습니다.</p>}
+                </div>
+                {m.role === "assistant" && !writing && (
+                  <div className="message-actions">
+                    {m.content && !m.error && (
+                      <CopyButton label="복사" getText={() => m.content} />
+                    )}
+                    {m.model &&
+                      !m.error &&
+                      (["up", "down"] as const).map((value) => (
+                        <button
+                          type="button"
+                          key={value}
+                          className="text-button rating"
+                          onClick={() => void rate(i, value)}
+                          disabled={m.rating !== undefined}
+                          aria-pressed={m.rating === value}
+                          aria-label={value === "up" ? "좋아요" : "싫어요"}
+                        >
+                          {value === "up" ? "👍" : "👎"}
+                        </button>
+                      ))}
+                    {m.model && <span className="model-name">{m.model}</span>}
+                    {isLast && (m.error || m.stopped) && (
+                      <button
+                        type="button"
+                        className="text-button"
+                        onClick={retry}
+                        disabled={loading}
+                      >
+                        다시 시도
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {models.length > 1 && (
+          <label className="model-select">
+            모델
+            <select
+              value={model}
+              onChange={(e) => selectModel(e.target.value)}
+              disabled={loading}
+            >
+              {models.map((id) => (
+                <option key={id} value={id}>
+                  {id}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        <form
+          className="composer"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send(input);
+          }}
+        >
+          <textarea
+            ref={textareaRef}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={onKeyDown}
+            placeholder="궁금한 걸 적어보세요 💬"
+            rows={1}
+            maxLength={MAX_INPUT_CHARS}
+            aria-label="메시지 입력"
+          />
+          {loading ? (
+            <button
+              key="stop"
+              type="button"
+              className="send-button"
+              onClick={() => abortRef.current?.abort()}
+            >
+              중지
+            </button>
+          ) : (
+            <button
+              key="send"
+              type="submit"
+              className="send-button"
+              disabled={!ready || input.trim().length === 0}
+            >
+              보내기
+            </button>
+          )}
+        </form>
+
+        <footer className="chat-footer">
+          AI 답변은 부정확할 수 있습니다. 중요한 내용은 꼭 확인하세요.
+        </footer>
+      </main>
+    </div>
   );
 }

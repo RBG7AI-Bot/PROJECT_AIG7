@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { buildNaverSearchContext } from "@/lib/naver-search";
+import { allowedModels, isRateLimited } from "@/lib/server";
 
 type ChatMessage = {
-  role: "user" | "assistant" | "system";
+  role: "user" | "assistant";
   content: string;
 };
 
@@ -15,20 +16,68 @@ const DEMO_REPLY =
   "키는 https://openrouter.ai/keys 에서 발급받을 수 있어요.\n\n" +
   "그동안 화면과 대화 흐름은 이렇게 동작하는지 확인해보세요!";
 
-function textStreamResponse(stream: ReadableStream<Uint8Array>) {
+// 사용자 메시지의 최대 길이와 업스트림에 보낼 최근 메시지 수. 토큰 비용을 제한한다.
+// AI 답변은 길 수 있으므로 길이 제한은 사용자 메시지에만 건다.
+const MAX_USER_CHARS = 4000;
+const MAX_HISTORY = 20;
+// 한 질문에 시도할 모델 수와 모델별 응답 대기 시간.
+const MAX_ATTEMPTS = 3;
+const ATTEMPT_TIMEOUT_MS = 20_000;
+
+function textStreamResponse(
+  stream: ReadableStream<Uint8Array>,
+  model?: string,
+) {
   return new Response(stream, {
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
+      "Cache-Control": "no-store, no-transform",
       "X-Accel-Buffering": "no",
+      "X-Content-Type-Options": "nosniff",
+      ...(model ? { "X-Model": model } : {}),
     },
   });
 }
 
-export async function POST(request: Request) {
-  let body: { messages?: ChatMessage[] };
+function singleChunkStream(text: string) {
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(text));
+      controller.close();
+    },
+  });
+}
+
+// OpenRouter 스트림의 한 줄("data: {...}")에서 답변 조각만 꺼낸다.
+function parseLine(line: string): { delta?: string; error?: boolean } {
+  if (!line.startsWith("data:")) return {};
+  const payload = line.slice(5).trim();
+  if (!payload || payload === "[DONE]") return {};
   try {
-    body = (await request.json()) as { messages?: ChatMessage[] };
+    const json = JSON.parse(payload) as {
+      choices?: Array<{ delta?: { content?: string | null } }>;
+      error?: unknown;
+    };
+    if (json.error) return { error: true };
+    return { delta: json.choices?.[0]?.delta?.content ?? "" };
+  } catch {
+    return {};
+  }
+}
+
+type ChatRequest = { messages?: ChatMessage[]; model?: string } | null;
+
+export async function POST(request: Request) {
+  if (await isRateLimited(request, "chat")) {
+    return NextResponse.json(
+      { error: "요청이 너무 많아요. 1분 뒤에 다시 시도해주세요." },
+      { status: 429, headers: { "Retry-After": "60" } },
+    );
+  }
+
+  let body: ChatRequest;
+  try {
+    body = (await request.json()) as ChatRequest;
   } catch {
     return NextResponse.json(
       { error: "요청 형식이 올바르지 않아요." },
@@ -36,14 +85,17 @@ export async function POST(request: Request) {
     );
   }
 
-  const messages = Array.isArray(body.messages)
-    ? body.messages.filter(
-        (m) =>
-          m &&
-          (m.role === "user" || m.role === "assistant") &&
-          typeof m.content === "string" &&
-          m.content.trim().length > 0,
-      )
+  const messages = Array.isArray(body?.messages)
+    ? body.messages
+        .filter(
+          (m) =>
+            m &&
+            (m.role === "user" || m.role === "assistant") &&
+            typeof m.content === "string" &&
+            m.content.trim().length > 0,
+        )
+        .map(({ role, content }) => ({ role, content }))
+        .slice(-MAX_HISTORY)
     : [];
 
   if (messages.length === 0) {
@@ -53,29 +105,27 @@ export async function POST(request: Request) {
     );
   }
 
+  if (
+    messages.some(
+      (m) => m.role === "user" && m.content.length > MAX_USER_CHARS,
+    )
+  ) {
+    return NextResponse.json(
+      { error: `메시지는 ${MAX_USER_CHARS}자 이하로 입력해주세요.` },
+      { status: 400 },
+    );
+  }
+
   const apiKey = (
     process.env.OPENROUTER_API_KEY || process.env.OPENROUTER_API_key
   )?.trim();
   if (!apiKey) {
     // 데모 모드: 키가 없어도 배포된 앱이 끝까지 동작하도록 안내 답변을 돌려준다.
-    const encoder = new TextEncoder();
-    return textStreamResponse(
-      new ReadableStream({
-        start(controller) {
-          controller.enqueue(encoder.encode(DEMO_REPLY));
-          controller.close();
-        },
-      }),
-    );
+    return textStreamResponse(singleChunkStream(DEMO_REPLY));
   }
 
-  // 기본 모델: OpenRouter 무료 모델 중 한국어 대화 품질과 컨텍스트(1M)가 좋은 GLM 5.3.
-  // OPENROUTER_MODEL 환경 변수로 언제든 바꿀 수 있다.
-  const model = process.env.OPENROUTER_MODEL?.trim() || "z-ai/glm-5.3:free";
-  const FALLBACK_MODEL = "openrouter/free";
-
   // 네이버 검색 키가 등록돼 있으면 최신 질문으로 검색해 근거를 붙인다.
-  // 키가 없거나 검색이 실패하면 null이라 기존 동작 그대로 진행된다.
+  // 키가 없거나 검색이 실패하면 null이라 검색 없이 답한다.
   const latestUserMessage = [...messages]
     .reverse()
     .find((m) => m.role === "user");
@@ -86,60 +136,59 @@ export async function POST(request: Request) {
     ? `${SYSTEM_PROMPT}\n\n${searchContext}`
     : SYSTEM_PROMPT;
 
-  const requestUpstream = (modelId: string) =>
-    fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: modelId,
-        stream: true,
-        messages: [
-          { role: "system", content: systemPrompt },
-          ...messages.slice(-20),
-        ],
-      }),
-    });
+  // 고른 모델이 실패하면 무료 라우터, 그다음 목록의 다른 모델로 넘어간다.
+  const models = allowedModels();
+  const selected =
+    body?.model && models.includes(body.model) ? body.model : models[0];
+  const candidates = [
+    ...new Set([selected, "openrouter/free", ...models]),
+  ].slice(0, MAX_ATTEMPTS);
 
-  let upstream: Response;
-  try {
-    upstream = await requestUpstream(model);
-    // 무료 모델은 업스트림 혼잡·한도 초과로 실패할 수 있어, 그럴 땐
-    // 무료 모델 라우터(openrouter/free)로 한 번 더 시도해 답변이 끊기지 않게 한다.
-    // 키 자체가 잘못된 경우(401/403)는 재시도해도 같으므로 바로 오류로 넘긴다.
-    if (
-      (!upstream.ok || !upstream.body) &&
-      upstream.status !== 401 &&
-      upstream.status !== 403 &&
-      model !== FALLBACK_MODEL
-    ) {
-      upstream = await requestUpstream(FALLBACK_MODEL);
-    }
-  } catch {
-    if (model === FALLBACK_MODEL) {
-      return NextResponse.json(
-        { error: "AI 서비스에 연결하지 못했어요. 잠시 후 다시 시도해주세요." },
-        { status: 502 },
-      );
-    }
+  let upstream: Response | undefined;
+  let usedModel = selected;
+  let status = 0;
+  for (const model of candidates) {
+    // 대기 시간 제한은 응답 헤더를 받을 때까지만 적용한다.
+    const timeout = new AbortController();
+    const timer = setTimeout(() => timeout.abort(), ATTEMPT_TIMEOUT_MS);
     try {
-      upstream = await requestUpstream(FALLBACK_MODEL);
+      const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          stream: true,
+          messages: [{ role: "system", content: systemPrompt }, ...messages],
+        }),
+        // 클라이언트가 중지하거나 연결을 끊으면 업스트림 요청도 함께 취소한다.
+        signal: AbortSignal.any([request.signal, timeout.signal]),
+      });
+      status = res.status;
+      if (res.ok && res.body) {
+        upstream = res;
+        usedModel = model;
+        break;
+      }
+      console.warn("모델 호출 실패", model, res.status);
+      // 키 문제는 다른 모델로 바꿔도 같으므로 멈춘다.
+      if (res.status === 401 || res.status === 403) break;
     } catch {
-      return NextResponse.json(
-        { error: "AI 서비스에 연결하지 못했어요. 잠시 후 다시 시도해주세요." },
-        { status: 502 },
-      );
+      console.warn("모델 연결 실패", model);
+    } finally {
+      clearTimeout(timer);
     }
+    if (request.signal.aborted) break;
   }
 
-  if (!upstream.ok || !upstream.body) {
+  if (!upstream?.body) {
     // 업스트림 오류 본문은 키 등 민감 정보가 섞일 수 있어 그대로 노출하지 않는다.
     return NextResponse.json(
       {
         error:
-          upstream.status === 401 || upstream.status === 403
+          status === 401 || status === 403
             ? "API 키가 올바르지 않은 것 같아요. Vercel 환경 변수 OPENROUTER_API_KEY를 확인해주세요."
             : "AI 서비스에서 오류가 발생했어요. 잠시 후 다시 시도해주세요.",
       },
@@ -147,72 +196,45 @@ export async function POST(request: Request) {
     );
   }
 
-  // OpenRouter의 SSE 스트림을 plain text 스트림으로 변환해 그대로 흘려보낸다.
-  const upstreamBody = upstream.body;
+  const reader = upstream.body.getReader();
+  const decoder = new TextDecoder();
   const encoder = new TextEncoder();
+  let buffer = "";
+
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      const reader = upstreamBody.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let sentAny = false;
-      let streamError = false;
-
-      const handleLine = (line: string) => {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith("data:")) return;
-        const data = trimmed.slice(5).trim();
-        if (!data || data === "[DONE]") return;
-        try {
-          const parsed = JSON.parse(data) as {
-            choices?: Array<{ delta?: { content?: string | null } }>;
-            error?: unknown;
-          };
-          if (parsed.error) {
-            streamError = true;
-            return;
-          }
-          const delta = parsed.choices?.[0]?.delta?.content;
-          if (typeof delta === "string" && delta.length > 0) {
-            sentAny = true;
-            controller.enqueue(encoder.encode(delta));
-          }
-        } catch {
-          // 파싱할 수 없는 줄은 건너뛴다.
-        }
+      let upstreamError = false;
+      const emit = (line: string) => {
+        const { delta, error } = parseLine(line.trim());
+        if (error) upstreamError = true;
+        if (delta) controller.enqueue(encoder.encode(delta));
       };
-
       try {
-        for (;;) {
+        while (true) {
           const { done, value } = await reader.read();
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
           const lines = buffer.split("\n");
           buffer = lines.pop() ?? "";
-          for (const line of lines) handleLine(line);
+          lines.forEach(emit);
         }
-        buffer += decoder.decode();
-        if (buffer) handleLine(buffer);
-      } catch {
-        streamError = true;
+        emit(buffer + decoder.decode());
+        // OpenRouter는 생성 중 오류를 스트림 안의 error 항목으로 보낸다.
+        if (upstreamError) throw new Error("upstream stream error");
+        controller.close();
+      } catch (err) {
+        // 중간에 끊기면 클라이언트가 오류로 알 수 있게 스트림을 실패 처리한다.
+        try {
+          controller.error(err);
+        } catch {
+          // 이미 취소된 스트림이면 처리할 것이 없다.
+        }
       }
-
-      if (!sentAny) {
-        controller.enqueue(
-          encoder.encode(
-            "AI 답변을 받지 못했어요. 잠시 후 다시 시도해주세요.",
-          ),
-        );
-      } else if (streamError) {
-        controller.enqueue(
-          encoder.encode(
-            "\n\n(답변을 받는 중에 연결이 끊겼어요. 다시 시도해주세요.)",
-          ),
-        );
-      }
-      controller.close();
+    },
+    cancel(reason) {
+      return reader.cancel(reason).catch(() => {});
     },
   });
 
-  return textStreamResponse(stream);
+  return textStreamResponse(stream, usedModel);
 }
