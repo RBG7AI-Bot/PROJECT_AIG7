@@ -16,14 +16,14 @@ export default function Image() {
           flexDirection: "column",
           alignItems: "center",
           justifyContent: "center",
-          background: "#fff7f0",
-          color: "#4a2c35",
+          background: "#ffffff",
+          color: "#17171c",
         }}
       >
-        <div style={{ fontSize: 34, letterSpacing: 8, color: "#9a6b76" }}>
+        <div style={{ fontSize: 34, letterSpacing: 8, color: "#6b6b76" }}>
           AI CHATBOT
         </div>
-        <div style={{ fontSize: 104, fontWeight: 800, color: "#e75480" }}>
+        <div style={{ fontSize: 104, fontWeight: 800, color: "#4f46e5" }}>
           PROJECT AIG7
         </div>
       </div>

@@ -391,20 +391,21 @@ export default function Home() {
       </aside>
 
       <main className="chat-shell">
-        <button
-          type="button"
-          className="menu-toggle"
-          onClick={() => setSidebarOpen((open) => !open)}
-          aria-expanded={sidebarOpen}
-          aria-controls="chat-sidebar"
-        >
-          {sidebarOpen ? "닫기" : "대화 목록"}
-        </button>
-
         <header className="chat-header">
-          <span className="badge">🌸 AI CHATBOT</span>
-          <h1>PROJECT AIG7</h1>
-          <p>궁금한 건 뭐든 편하게 물어보세요</p>
+          <span className="avatar" aria-hidden="true" />
+          <div className="chat-identity">
+            <h1>PROJECT AIG7</h1>
+            <p role="status">{loading ? "답변 작성 중" : "대화 가능"}</p>
+          </div>
+          <button
+            type="button"
+            className="menu-toggle"
+            onClick={() => setSidebarOpen((open) => !open)}
+            aria-expanded={sidebarOpen}
+            aria-controls="chat-sidebar"
+          >
+            {sidebarOpen ? "닫기" : "대화 목록"}
+          </button>
         </header>
 
         {/* 스트리밍 중에는 스크린리더가 조각마다 읽지 않도록 알림을 끈다. */}
@@ -421,11 +422,9 @@ export default function Home() {
         >
           {ready && messages.length === 0 && (
             <div className="empty-state">
-              <p>
-                안녕하세요! 👋 PROJECT AIG7 챗봇이에요.
-                <br />
-                궁금한 건 뭐든 편하게 물어보세요. 함께 이야기해요! 🌸
-              </p>
+              <span className="avatar large" aria-hidden="true" />
+              <h2>무엇을 도와드릴까요?</h2>
+              <p>아래에서 골라 시작하거나 직접 입력해 주세요.</p>
               <div className="examples">
                 {EXAMPLES.map((example) => (
                   <button
@@ -445,6 +444,9 @@ export default function Home() {
             const writing = loading && isLast && m.role === "assistant";
             return (
               <div key={i} className={`message-row ${m.role}`}>
+                {m.role === "assistant" && (
+                  <span className="avatar small" aria-hidden="true" />
+                )}
                 <div
                   className={`bubble${m.error ? " error" : ""}${
                     m.role === "assistant" ? " markdown" : ""
@@ -507,23 +509,6 @@ export default function Home() {
           })}
         </div>
 
-        {models.length > 1 && (
-          <label className="model-select">
-            모델
-            <select
-              value={model}
-              onChange={(e) => selectModel(e.target.value)}
-              disabled={loading}
-            >
-              {models.map((id) => (
-                <option key={id} value={id}>
-                  {id}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-
         <form
           className="composer"
           onSubmit={(e) => {
@@ -536,11 +521,27 @@ export default function Home() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="궁금한 걸 적어보세요 💬"
+            placeholder="메시지를 입력하세요"
             rows={1}
             maxLength={MAX_INPUT_CHARS}
             aria-label="메시지 입력"
           />
+          <div className="composer-bar">
+            {models.length > 1 && (
+              <select
+                className="model-select"
+                aria-label="모델 선택"
+                value={model}
+                onChange={(e) => selectModel(e.target.value)}
+                disabled={loading}
+              >
+                {models.map((id) => (
+                  <option key={id} value={id}>
+                    {id}
+                  </option>
+                ))}
+              </select>
+            )}
           {loading ? (
             <button
               key="stop"
@@ -560,6 +561,7 @@ export default function Home() {
               보내기
             </button>
           )}
+          </div>
         </form>
 
         <footer className="chat-footer">
