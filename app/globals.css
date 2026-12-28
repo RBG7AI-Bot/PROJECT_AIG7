@@ -236,7 +236,10 @@ button:disabled {
 
 .message-row.user {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  align-items: flex-start;
+  column-gap: 6px;
 }
 
 .bubble {
@@ -265,6 +268,36 @@ button:disabled {
 .message-row.assistant .bubble.error {
   background: #fdeeee;
   color: var(--error);
+}
+
+.sentiment-badge {
+  justify-self: end;
+  font-size: 11.5px;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 3px 10px;
+  background: #fff0f4;
+  border: 1px solid #ffc7d6;
+  color: #b23a5e;
+}
+
+.sentiment-badge.positive {
+  background: #e9f7ee;
+  border-color: #bfe6cc;
+  color: #2e7d4f;
+}
+
+.sentiment-badge.negative {
+  background: #eef1fb;
+  border-color: #c9d4f2;
+  color: #4a5a9e;
+}
+
+.sentiment-badge.neutral,
+.sentiment-badge.pending {
+  background: #fff6ec;
+  border-color: #ffe0c2;
+  color: #9a6b3f;
 }
 
 .message-actions {

@@ -10,6 +10,16 @@ type ChatMessage = {
 const SYSTEM_PROMPT =
   "당신은 PROJECT AIG7의 친절한 AI 챗봇입니다. 한국어로 자연스럽고 명확하게 답하세요. 사용자가 다른 언어로 말하면 그 언어로 답하세요.";
 
+// 브라우저의 BERT 감정 분석 결과를 답변 톤 지시로 바꾼다.
+const SENTIMENT_TONE: Record<string, string> = {
+  positive:
+    "사용자의 마지막 메시지는 긍정적인 감정으로 분석됐습니다. 밝고 함께 기뻐하는 톤으로 답하세요.",
+  negative:
+    "사용자의 마지막 메시지는 부정적인 감정으로 분석됐습니다. 먼저 공감하고 위로하는 따뜻한 톤으로 답하세요. 가볍게 넘기거나 과하게 밝게 답하지 마세요.",
+  neutral:
+    "사용자의 마지막 메시지는 중립적인 감정으로 분석됐습니다. 담백하고 친근한 톤으로 답하세요.",
+};
+
 const DEMO_REPLY =
   "지금은 데모 모드예요. 아직 실제 AI가 연결되지 않았어요.\n\n" +
   "Vercel 프로젝트 설정(Settings > Environment Variables)에 OPENROUTER_API_KEY를 등록하고 다시 배포하면, 그때부터 실제 AI 답변이 시작됩니다. " +
@@ -65,7 +75,11 @@ function parseLine(line: string): { delta?: string; error?: boolean } {
   }
 }
 
-type ChatRequest = { messages?: ChatMessage[]; model?: string } | null;
+type ChatRequest = {
+  messages?: ChatMessage[];
+  model?: string;
+  sentiment?: { label?: string; score?: number };
+} | null;
 
 export async function POST(request: Request) {
   if (await isRateLimited(request, "chat")) {
@@ -132,9 +146,13 @@ export async function POST(request: Request) {
   const searchContext = latestUserMessage
     ? await buildNaverSearchContext(latestUserMessage.content)
     : null;
-  const systemPrompt = searchContext
-    ? `${SYSTEM_PROMPT}\n\n${searchContext}`
-    : SYSTEM_PROMPT;
+  const sentimentTone =
+    body?.sentiment?.label && SENTIMENT_TONE[body.sentiment.label]
+      ? SENTIMENT_TONE[body.sentiment.label]
+      : null;
+  const systemPrompt = [SYSTEM_PROMPT, sentimentTone, searchContext]
+    .filter(Boolean)
+    .join("\n\n");
 
   // 고른 모델이 실패하면 무료 라우터, 그다음 목록의 다른 모델로 넘어간다.
   const models = allowedModels();

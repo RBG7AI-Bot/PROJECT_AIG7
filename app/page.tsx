@@ -9,6 +9,12 @@ import {
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
+import {
+  analyzeSentiment,
+  isSentimentModelReady,
+  preloadSentimentModel,
+  type Sentiment,
+} from "@/lib/sentiment";
 
 type Message = {
   role: "user" | "assistant";
@@ -17,6 +23,13 @@ type Message = {
   stopped?: boolean;
   model?: string;
   rating?: "up" | "down";
+  sentiment?: Sentiment | "pending";
+};
+
+const SENTIMENT_BADGE: Record<Sentiment["label"], string> = {
+  positive: "😊 긍정",
+  neutral: "😐 중립",
+  negative: "😢 부정",
 };
 
 type Conversation = {
@@ -54,9 +67,17 @@ function loadState(): { conversations: Conversation[]; activeId: string } {
       conversations?: Conversation[];
       activeId?: string;
     } | null;
-    const conversations = (saved?.conversations ?? []).filter(
-      (c) => c && typeof c.id === "string" && Array.isArray(c.messages),
-    );
+    const conversations = (saved?.conversations ?? [])
+      .filter(
+        (c) => c && typeof c.id === "string" && Array.isArray(c.messages),
+      )
+      .map((c) => ({
+        ...c,
+        // 분석 중 상태로 저장된 배지는 새로고침 후에도 남지 않게 지운다.
+        messages: c.messages.map((m) =>
+          m.sentiment === "pending" ? { ...m, sentiment: undefined } : m,
+        ),
+      }));
     if (conversations.length > 0) {
       const found = conversations.some((c) => c.id === saved?.activeId);
       return {
@@ -179,6 +200,12 @@ export default function Home() {
       .catch(() => {});
   }, []);
 
+  // 감정 분석 모델(BERT)을 한가할 때 미리 받아 둔다. 실패해도 채팅은 그대로.
+  useEffect(() => {
+    const timer = setTimeout(preloadSentimentModel, 2500);
+    return () => clearTimeout(timer);
+  }, []);
+
   useEffect(() => {
     if (!ready || loading) return;
     try {
@@ -210,7 +237,11 @@ export default function Home() {
     setConversations((prev) => prev.map((c) => (c.id === id ? update(c) : c)));
   }
 
-  async function requestReply(id: string, history: Message[]) {
+  async function requestReply(
+    id: string,
+    history: Message[],
+    sentiment?: Sentiment | null,
+  ) {
     const controller = new AbortController();
     abortRef.current = controller;
     stickToBottomRef.current = true;
@@ -237,6 +268,7 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           model: model || undefined,
+          sentiment: sentiment ?? undefined,
           messages: history
             .filter((m) => !m.error)
             .map(({ role, content }) => ({ role, content })),
@@ -320,17 +352,44 @@ export default function Home() {
     }
   }
 
-  function send(text: string) {
+  async function send(text: string) {
     const content = text.trim();
     if (!content || loading || !active) return;
 
-    const history: Message[] = [...active.messages, { role: "user", content }];
+    const id = active.id;
+    const history: Message[] = [
+      ...active.messages,
+      { role: "user", content, sentiment: "pending" },
+    ];
+    const userIndex = history.length - 1;
     if (active.messages.length === 0) {
       const title = content.length > 24 ? `${content.slice(0, 24)}…` : content;
-      updateConversation(active.id, (c) => ({ ...c, title }));
+      updateConversation(id, (c) => ({ ...c, title }));
     }
     setInput("");
-    void requestReply(active.id, history);
+
+    // BERT 감정 분석: 모델이 준비돼 있으면 답변 톤에 반영할 수 있게
+    // 짧게 기다리고, 아직이면 채팅을 막지 않고 배지만 나중에 채운다.
+    let sentiment: Sentiment | null = null;
+    if (isSentimentModelReady()) {
+      sentiment = await analyzeSentiment(content, { timeoutMs: 1500 });
+    }
+    const applySentiment = (result: Sentiment | null) =>
+      updateConversation(id, (c) => ({
+        ...c,
+        messages: c.messages.map((m, i) =>
+          i === userIndex ? { ...m, sentiment: result ?? undefined } : m,
+        ),
+      }));
+    if (sentiment) {
+      // requestReply가 history로 화면을 다시 그리므로 거기에도 반영한다.
+      history[userIndex] = { ...history[userIndex], sentiment };
+    } else {
+      void analyzeSentiment(content, { waitForLoad: true }).then(
+        applySentiment,
+      );
+    }
+    void requestReply(id, history, sentiment);
   }
 
   function retry() {
@@ -497,6 +556,22 @@ export default function Home() {
                   )}
                   {m.stopped && <p className="note">답변이 중지되었습니다.</p>}
                 </div>
+                {m.role === "user" && m.sentiment === "pending" && (
+                  <span className="sentiment-badge pending">
+                    💭 감정 분석 중…
+                  </span>
+                )}
+                {m.role === "user" &&
+                  m.sentiment &&
+                  m.sentiment !== "pending" && (
+                    <span
+                      className={`sentiment-badge ${m.sentiment.label}`}
+                      title="BERT 감정 분석 결과예요"
+                    >
+                      {SENTIMENT_BADGE[m.sentiment.label]}{" "}
+                      {Math.round(m.sentiment.score * 100)}%
+                    </span>
+                  )}
                 {m.role === "assistant" && !writing && (
                   <div className="message-actions">
                     {m.content && !m.error && (
