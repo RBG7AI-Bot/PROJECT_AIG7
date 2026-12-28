@@ -71,6 +71,32 @@ function loadState(): { conversations: Conversation[]; activeId: string } {
   return { conversations: [first], activeId: first.id };
 }
 
+// 말풍선 캐릭터. 눈 애니메이션은 globals.css에서 처리한다.
+function Character({ className }: { className: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 64 64"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M32 9c14 0 24 9 24 21s-10 21-24 21q-4 0-8-1l-12 7 3-12q-7-6-7-15C8 18 18 9 32 9z" />
+      <path className="eyes-dot" d="M23 25v2M41 25v2" strokeWidth="4" />
+      <path
+        className="eyes-smile"
+        d="M19 28q4-6 8 0M37 28q4-6 8 0"
+        strokeWidth="3.2"
+      />
+      <path d="M25 37q7 6 14 0" />
+    </svg>
+  );
+}
+
 function CopyButton({ getText, label }: { getText: () => string; label: string }) {
   const [copied, setCopied] = useState(false);
 
@@ -392,7 +418,7 @@ export default function Home() {
 
       <main className="chat-shell">
         <header className="chat-header">
-          <span className="avatar" aria-hidden="true" />
+          <Character className="avatar" />
           <div className="chat-identity">
             <h1>PROJECT AIG7</h1>
             <p role="status">{loading ? "답변 작성 중" : "대화 가능"}</p>
@@ -422,7 +448,7 @@ export default function Home() {
         >
           {ready && messages.length === 0 && (
             <div className="empty-state">
-              <span className="avatar large" aria-hidden="true" />
+              <Character className="avatar large" />
               <h2>무엇을 도와드릴까요?</h2>
               <p>아래에서 골라 시작하거나 직접 입력해 주세요.</p>
               <div className="examples">
@@ -445,7 +471,7 @@ export default function Home() {
             return (
               <div key={i} className={`message-row ${m.role}`}>
                 {m.role === "assistant" && (
-                  <span className="avatar small" aria-hidden="true" />
+                  <Character className="avatar small" />
                 )}
                 <div
                   className={`bubble${m.error ? " error" : ""}${

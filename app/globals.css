@@ -152,20 +152,18 @@ button:disabled {
 
 .avatar {
   flex-shrink: 0;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 30% 30%, #c4b5fd, var(--accent-2) 45%, var(--accent));
+  width: 40px;
+  height: 40px;
 }
 
 .avatar.small {
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
 }
 
 .avatar.large {
-  width: 72px;
-  height: 72px;
+  width: 104px;
+  height: 104px;
 }
 
 .menu-toggle {
@@ -231,7 +229,7 @@ button:disabled {
 
 .message-row {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-columns: 34px minmax(0, 1fr);
   column-gap: 10px;
   row-gap: 4px;
 }
@@ -506,5 +504,41 @@ button:disabled {
 
   .examples {
     grid-template-columns: 1fr;
+  }
+}
+
+/* 캐릭터 눈: 4초 주기로 점 눈 2.6초, 웃는 눈 1.4초 */
+.eyes-dot {
+  animation: eyes-dot 4s step-end infinite;
+}
+
+.eyes-smile {
+  opacity: 0;
+  animation: eyes-smile 4s step-end infinite;
+}
+
+@keyframes eyes-dot {
+  0% {
+    opacity: 1;
+  }
+  65% {
+    opacity: 0;
+  }
+}
+
+@keyframes eyes-smile {
+  0% {
+    opacity: 0;
+  }
+  65% {
+    opacity: 1;
+  }
+}
+
+/* 움직임 줄이기를 켠 사용자에게는 점 눈으로 고정한다. */
+@media (prefers-reduced-motion: reduce) {
+  .eyes-dot,
+  .eyes-smile {
+    animation: none;
   }
 }
