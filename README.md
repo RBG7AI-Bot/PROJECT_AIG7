@@ -25,8 +25,12 @@ npm run dev
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | 횟수 제한과 평가 집계 저장 (선택) | (없으면 메모리와 로그) |
 | `NAVER_CLIENT_ID` | 네이버 검색 API Client ID (선택). 네이버 클라우드 플랫폼 콘솔 > NAVER API HUB에서 발급 | (없으면 검색 없이 답변) |
 | `NAVER_CLIENT_SECRET` | 네이버 검색 API Client Secret (선택) | (없으면 검색 없이 답변) |
+| `OLLAMA_API_KEY` | Ollama 클라우드 API 키 (선택). https://ollama.com/settings/keys 에서 발급 | (없으면 Ollama 모델이 목록에 안 나옴) |
+| `OLLAMA_MODEL` | 사용할 Ollama 클라우드 모델 ID (선택) | `glm-5.3-flash` |
 
 네이버 키 두 개를 모두 등록하면, 챗봇이 답변 전에 네이버 웹문서·뉴스·블로그를 검색해 그 결과를 근거로 답하고 출처 링크를 표시합니다. 키가 없거나 검색이 실패하면 기존처럼 검색 없이 답합니다.
+
+`OLLAMA_API_KEY`를 등록하면 모델 선택 목록에 `ollama/<모델>`이 나타납니다. 그 모델을 직접 고를 때만 Ollama 클라우드(https://ollama.com/v1)를 호출하고, 기본 모델은 무료 OpenRouter 모델이라 고르지 않으면 Ollama 요금이 나가지 않습니다. Ollama 호출이 실패하면 기존 OpenRouter 경로로 자동 전환됩니다. Ollama 클라우드는 사용량에 따라 요금이 부과될 수 있으니 ollama.com의 요금 안내를 확인하세요.
 
 키는 코드나 저장소에 절대 넣지 마세요. 로컬에서는 `.env.local`, 배포 환경에서는 Vercel 환경 변수로만 관리합니다.
 

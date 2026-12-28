@@ -64,6 +64,20 @@ const DEFAULT_MODELS = [
   "nvidia/nemotron-3-ultra-550b-a55b:free",
 ];
 
+// Ollama 클라우드 모델. OLLAMA_API_KEY가 등록돼 있을 때만 선택 목록에 나타난다.
+// 목록에서는 "ollama/<모델>" 형태로 구분하고, 기본값은 무료 OpenRouter 모델로 둬서
+// 사용자가 직접 고를 때만 유료일 수 있는 Ollama 클라우드를 호출한다.
+export const OLLAMA_PREFIX = "ollama/";
+const DEFAULT_OLLAMA_MODEL = "glm-5.3-flash";
+
+export function ollamaApiKey(): string | undefined {
+  return process.env.OLLAMA_API_KEY?.trim() || undefined;
+}
+
+export function ollamaModel(): string {
+  return process.env.OLLAMA_MODEL?.trim() || DEFAULT_OLLAMA_MODEL;
+}
+
 // 화면에서 고를 수 있는 모델. 첫 번째가 기본값이며, 이 목록 밖의 모델은 호출하지 않는다.
 export function allowedModels(): string[] {
   const listed = (process.env.OPENROUTER_MODELS ?? "")
@@ -72,5 +86,7 @@ export function allowedModels(): string[] {
     .filter(Boolean);
   const primary = process.env.OPENROUTER_MODEL?.trim();
   const rest = listed.length > 0 ? listed : DEFAULT_MODELS;
-  return [...new Set(primary ? [primary, ...rest] : rest)];
+  const models = [...new Set(primary ? [primary, ...rest] : rest)];
+  if (ollamaApiKey()) models.push(`${OLLAMA_PREFIX}${ollamaModel()}`);
+  return models;
 }

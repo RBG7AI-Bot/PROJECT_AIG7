@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { buildNaverSearchContext } from "@/lib/naver-search";
-import { allowedModels, isRateLimited } from "@/lib/server";
+import {
+  allowedModels,
+  isRateLimited,
+  OLLAMA_PREFIX,
+  ollamaApiKey,
+} from "@/lib/server";
 
 type ChatMessage = {
   role: "user" | "assistant";
@@ -133,7 +138,8 @@ export async function POST(request: Request) {
   const apiKey = (
     process.env.OPENROUTER_API_KEY || process.env.OPENROUTER_API_key
   )?.trim();
-  if (!apiKey) {
+  const ollamaKey = ollamaApiKey();
+  if (!apiKey && !ollamaKey) {
     // 데모 모드: 키가 없어도 배포된 앱이 끝까지 동작하도록 안내 답변을 돌려준다.
     return textStreamResponse(singleChunkStream(DEMO_REPLY));
   }
@@ -155,46 +161,91 @@ export async function POST(request: Request) {
     .join("\n\n");
 
   // 고른 모델이 실패하면 무료 라우터, 그다음 목록의 다른 모델로 넘어간다.
+  // "ollama/<모델>"을 고른 경우에만 Ollama 클라우드를 먼저 시도하고,
+  // 실패하면 기존 OpenRouter 경로로 조용히 넘어간다.
   const models = allowedModels();
+  // OpenRouter 키가 없고 Ollama 키만 있으면 Ollama 모델을 기본으로 쓴다.
+  const fallbackSelected =
+    !apiKey && ollamaKey
+      ? (models.find((m) => m.startsWith(OLLAMA_PREFIX)) ?? models[0])
+      : models[0];
   const selected =
-    body?.model && models.includes(body.model) ? body.model : models[0];
-  const candidates = [
-    ...new Set([selected, "openrouter/free", ...models]),
-  ].slice(0, MAX_ATTEMPTS);
+    body?.model && models.includes(body.model)
+      ? body.model
+      : fallbackSelected;
+  const openRouterModels = models.filter(
+    (m) => !m.startsWith(OLLAMA_PREFIX),
+  );
+  type Attempt = { provider: "openrouter" | "ollama"; model: string };
+  const attempts: Attempt[] = [];
+  if (selected.startsWith(OLLAMA_PREFIX) && ollamaKey) {
+    attempts.push({
+      provider: "ollama",
+      model: selected.slice(OLLAMA_PREFIX.length),
+    });
+  }
+  if (apiKey) {
+    const candidates = [
+      ...new Set([
+        ...(selected.startsWith(OLLAMA_PREFIX) ? [] : [selected]),
+        "openrouter/free",
+        ...openRouterModels,
+      ]),
+    ];
+    for (const model of candidates) {
+      attempts.push({ provider: "openrouter", model });
+    }
+  }
 
   let upstream: Response | undefined;
   let usedModel = selected;
   let status = 0;
-  for (const model of candidates) {
+  for (const attempt of attempts.slice(0, MAX_ATTEMPTS)) {
     // 대기 시간 제한은 응답 헤더를 받을 때까지만 적용한다.
     const timeout = new AbortController();
     const timer = setTimeout(() => timeout.abort(), ATTEMPT_TIMEOUT_MS);
     try {
-      const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
+      const res = await fetch(
+        attempt.provider === "ollama"
+          ? "https://ollama.com/v1/chat/completions"
+          : "https://openrouter.ai/api/v1/chat/completions",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${
+              attempt.provider === "ollama" ? ollamaKey : apiKey
+            }`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: attempt.model,
+            stream: true,
+            messages: [{ role: "system", content: systemPrompt }, ...messages],
+          }),
+          // 클라이언트가 중지하거나 연결을 끊으면 업스트림 요청도 함께 취소한다.
+          signal: AbortSignal.any([request.signal, timeout.signal]),
         },
-        body: JSON.stringify({
-          model,
-          stream: true,
-          messages: [{ role: "system", content: systemPrompt }, ...messages],
-        }),
-        // 클라이언트가 중지하거나 연결을 끊으면 업스트림 요청도 함께 취소한다.
-        signal: AbortSignal.any([request.signal, timeout.signal]),
-      });
+      );
       status = res.status;
       if (res.ok && res.body) {
         upstream = res;
-        usedModel = model;
+        usedModel =
+          attempt.provider === "ollama"
+            ? `${OLLAMA_PREFIX}${attempt.model}`
+            : attempt.model;
         break;
       }
-      console.warn("모델 호출 실패", model, res.status);
-      // 키 문제는 다른 모델로 바꿔도 같으므로 멈춘다.
-      if (res.status === 401 || res.status === 403) break;
+      console.warn("모델 호출 실패", attempt.provider, attempt.model, res.status);
+      // OpenRouter 키 문제는 다른 모델로 바꿔도 같으므로 멈춘다.
+      // Ollama 키 문제는 OpenRouter 폴백으로 넘어가야 하므로 멈추지 않는다.
+      if (
+        attempt.provider === "openrouter" &&
+        (res.status === 401 || res.status === 403)
+      ) {
+        break;
+      }
     } catch {
-      console.warn("모델 연결 실패", model);
+      console.warn("모델 연결 실패", attempt.provider, attempt.model);
     } finally {
       clearTimeout(timer);
     }
@@ -207,7 +258,7 @@ export async function POST(request: Request) {
       {
         error:
           status === 401 || status === 403
-            ? "API 키가 올바르지 않은 것 같아요. Vercel 환경 변수 OPENROUTER_API_KEY를 확인해주세요."
+            ? "API 키가 올바르지 않은 것 같아요. Vercel 환경 변수(OPENROUTER_API_KEY, OLLAMA_API_KEY)를 확인해주세요."
             : "AI 서비스에서 오류가 발생했어요. 잠시 후 다시 시도해주세요.",
       },
       { status: 502 },
