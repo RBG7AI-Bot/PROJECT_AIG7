@@ -69,7 +69,10 @@ export async function POST(request: Request) {
     );
   }
 
-  const model = process.env.OPENROUTER_MODEL?.trim() || "openrouter/free";
+  // 기본 모델: OpenRouter 무료 모델 중 한국어 대화 품질과 컨텍스트(1M)가 좋은 GLM 5.3.
+  // OPENROUTER_MODEL 환경 변수로 언제든 바꿀 수 있다.
+  const model = process.env.OPENROUTER_MODEL?.trim() || "z-ai/glm-5.3:free";
+  const FALLBACK_MODEL = "openrouter/free";
 
   // 네이버 검색 키가 등록돼 있으면 최신 질문으로 검색해 근거를 붙인다.
   // 키가 없거나 검색이 실패하면 null이라 기존 동작 그대로 진행된다.
@@ -83,16 +86,15 @@ export async function POST(request: Request) {
     ? `${SYSTEM_PROMPT}\n\n${searchContext}`
     : SYSTEM_PROMPT;
 
-  let upstream: Response;
-  try {
-    upstream = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+  const requestUpstream = (modelId: string) =>
+    fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model,
+        model: modelId,
         stream: true,
         messages: [
           { role: "system", content: systemPrompt },
@@ -100,11 +102,36 @@ export async function POST(request: Request) {
         ],
       }),
     });
+
+  let upstream: Response;
+  try {
+    upstream = await requestUpstream(model);
+    // 무료 모델은 업스트림 혼잡·한도 초과로 실패할 수 있어, 그럴 땐
+    // 무료 모델 라우터(openrouter/free)로 한 번 더 시도해 답변이 끊기지 않게 한다.
+    // 키 자체가 잘못된 경우(401/403)는 재시도해도 같으므로 바로 오류로 넘긴다.
+    if (
+      (!upstream.ok || !upstream.body) &&
+      upstream.status !== 401 &&
+      upstream.status !== 403 &&
+      model !== FALLBACK_MODEL
+    ) {
+      upstream = await requestUpstream(FALLBACK_MODEL);
+    }
   } catch {
-    return NextResponse.json(
-      { error: "AI 서비스에 연결하지 못했어요. 잠시 후 다시 시도해주세요." },
-      { status: 502 },
-    );
+    if (model === FALLBACK_MODEL) {
+      return NextResponse.json(
+        { error: "AI 서비스에 연결하지 못했어요. 잠시 후 다시 시도해주세요." },
+        { status: 502 },
+      );
+    }
+    try {
+      upstream = await requestUpstream(FALLBACK_MODEL);
+    } catch {
+      return NextResponse.json(
+        { error: "AI 서비스에 연결하지 못했어요. 잠시 후 다시 시도해주세요." },
+        { status: 502 },
+      );
+    }
   }
 
   if (!upstream.ok || !upstream.body) {

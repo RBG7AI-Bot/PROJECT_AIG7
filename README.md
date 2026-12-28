@@ -19,7 +19,7 @@ npm run dev
 | 이름 | 설명 | 기본값 |
 | --- | --- | --- |
 | `OPENROUTER_API_KEY` | OpenRouter API 키. https://openrouter.ai/keys 에서 발급 | (없으면 데모 모드) |
-| `OPENROUTER_MODEL` | 사용할 모델 ID | `openrouter/free` |
+| `OPENROUTER_MODEL` | 사용할 모델 ID | `z-ai/glm-5.3:free` (실패 시 `openrouter/free`로 자동 재시도) |
 | `NAVER_CLIENT_ID` | 네이버 검색 API Client ID (선택). 네이버 클라우드 플랫폼 콘솔 > NAVER API HUB에서 발급 | (없으면 검색 없이 답변) |
 | `NAVER_CLIENT_SECRET` | 네이버 검색 API Client Secret (선택) | (없으면 검색 없이 답변) |
 
