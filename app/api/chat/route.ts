@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { buildNaverSearchContext } from "@/lib/naver-search";
 
 type ChatMessage = {
   role: "user" | "assistant" | "system";
@@ -70,6 +71,18 @@ export async function POST(request: Request) {
 
   const model = process.env.OPENROUTER_MODEL?.trim() || "openrouter/free";
 
+  // 네이버 검색 키가 등록돼 있으면 최신 질문으로 검색해 근거를 붙인다.
+  // 키가 없거나 검색이 실패하면 null이라 기존 동작 그대로 진행된다.
+  const latestUserMessage = [...messages]
+    .reverse()
+    .find((m) => m.role === "user");
+  const searchContext = latestUserMessage
+    ? await buildNaverSearchContext(latestUserMessage.content)
+    : null;
+  const systemPrompt = searchContext
+    ? `${SYSTEM_PROMPT}\n\n${searchContext}`
+    : SYSTEM_PROMPT;
+
   let upstream: Response;
   try {
     upstream = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -82,7 +95,7 @@ export async function POST(request: Request) {
         model,
         stream: true,
         messages: [
-          { role: "system", content: SYSTEM_PROMPT },
+          { role: "system", content: systemPrompt },
           ...messages.slice(-20),
         ],
       }),

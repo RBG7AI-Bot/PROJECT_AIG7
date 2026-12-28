@@ -20,6 +20,10 @@ npm run dev
 | --- | --- | --- |
 | `OPENROUTER_API_KEY` | OpenRouter API 키. https://openrouter.ai/keys 에서 발급 | (없으면 데모 모드) |
 | `OPENROUTER_MODEL` | 사용할 모델 ID | `openrouter/free` |
+| `NAVER_CLIENT_ID` | 네이버 검색 API Client ID (선택). 네이버 클라우드 플랫폼 콘솔 > NAVER API HUB에서 발급 | (없으면 검색 없이 답변) |
+| `NAVER_CLIENT_SECRET` | 네이버 검색 API Client Secret (선택) | (없으면 검색 없이 답변) |
+
+네이버 키 두 개를 모두 등록하면, 챗봇이 답변 전에 네이버 웹문서·뉴스·블로그를 검색해 그 결과를 근거로 답하고 출처 링크를 표시합니다. 키가 없거나 검색이 실패하면 기존처럼 검색 없이 답합니다.
 
 키는 코드나 저장소에 절대 넣지 마세요. 로컬에서는 `.env.local`, 배포 환경에서는 Vercel 환경 변수로만 관리합니다.
 
@@ -37,7 +41,8 @@ npm run dev
 ## 구조
 
 - `app/page.tsx` — 채팅 화면 (메시지 목록, 입력, 로딩/오류 상태)
-- `app/api/chat/route.ts` — OpenRouter 호출 API 라우트 (`POST /api/chat`)
+- `app/api/chat/route.ts` — OpenRouter 호출 API 라우트 (`POST /api/chat`, 스트리밍 응답)
+- `lib/naver-search.ts` — 네이버 검색 API(NAVER API HUB) 연동 (서버 전용, 키 없으면 비활성)
 - `app/globals.css` — 스타일
 - `app/layout.tsx` — 루트 레이아웃과 메타데이터
 
