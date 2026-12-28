@@ -14,6 +14,16 @@ const DEMO_REPLY =
   "키는 https://openrouter.ai/keys 에서 발급받을 수 있어요.\n\n" +
   "그동안 화면과 대화 흐름은 이렇게 동작하는지 확인해보세요!";
 
+function textStreamResponse(stream: ReadableStream<Uint8Array>) {
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      "X-Accel-Buffering": "no",
+    },
+  });
+}
+
 export async function POST(request: Request) {
   let body: { messages?: ChatMessage[] };
   try {
@@ -47,60 +57,122 @@ export async function POST(request: Request) {
   )?.trim();
   if (!apiKey) {
     // 데모 모드: 키가 없어도 배포된 앱이 끝까지 동작하도록 안내 답변을 돌려준다.
-    return NextResponse.json({ reply: DEMO_REPLY, demo: true });
+    const encoder = new TextEncoder();
+    return textStreamResponse(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode(DEMO_REPLY));
+          controller.close();
+        },
+      }),
+    );
   }
 
   const model = process.env.OPENROUTER_MODEL?.trim() || "openrouter/free";
 
+  let upstream: Response;
   try {
-    const upstream = await fetch(
-      "https://openrouter.ai/api/v1/chat/completions",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model,
-          messages: [
-            { role: "system", content: SYSTEM_PROMPT },
-            ...messages.slice(-20),
-          ],
-        }),
+    upstream = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
       },
-    );
-
-    if (!upstream.ok) {
-      // 업스트림 오류 본문은 키 등 민감 정보가 섞일 수 있어 그대로 노출하지 않는다.
-      return NextResponse.json(
-        {
-          error:
-            upstream.status === 401 || upstream.status === 403
-              ? "API 키가 올바르지 않은 것 같아요. Vercel 환경 변수 OPENROUTER_API_KEY를 확인해주세요."
-              : "AI 서비스에서 오류가 발생했어요. 잠시 후 다시 시도해주세요.",
-        },
-        { status: 502 },
-      );
-    }
-
-    const data = (await upstream.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    const reply = data.choices?.[0]?.message?.content?.trim();
-
-    if (!reply) {
-      return NextResponse.json(
-        { error: "AI 답변을 받지 못했어요. 다시 시도해주세요." },
-        { status: 502 },
-      );
-    }
-
-    return NextResponse.json({ reply });
+      body: JSON.stringify({
+        model,
+        stream: true,
+        messages: [
+          { role: "system", content: SYSTEM_PROMPT },
+          ...messages.slice(-20),
+        ],
+      }),
+    });
   } catch {
     return NextResponse.json(
       { error: "AI 서비스에 연결하지 못했어요. 잠시 후 다시 시도해주세요." },
       { status: 502 },
     );
   }
+
+  if (!upstream.ok || !upstream.body) {
+    // 업스트림 오류 본문은 키 등 민감 정보가 섞일 수 있어 그대로 노출하지 않는다.
+    return NextResponse.json(
+      {
+        error:
+          upstream.status === 401 || upstream.status === 403
+            ? "API 키가 올바르지 않은 것 같아요. Vercel 환경 변수 OPENROUTER_API_KEY를 확인해주세요."
+            : "AI 서비스에서 오류가 발생했어요. 잠시 후 다시 시도해주세요.",
+      },
+      { status: 502 },
+    );
+  }
+
+  // OpenRouter의 SSE 스트림을 plain text 스트림으로 변환해 그대로 흘려보낸다.
+  const upstreamBody = upstream.body;
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const reader = upstreamBody.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let sentAny = false;
+      let streamError = false;
+
+      const handleLine = (line: string) => {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("data:")) return;
+        const data = trimmed.slice(5).trim();
+        if (!data || data === "[DONE]") return;
+        try {
+          const parsed = JSON.parse(data) as {
+            choices?: Array<{ delta?: { content?: string | null } }>;
+            error?: unknown;
+          };
+          if (parsed.error) {
+            streamError = true;
+            return;
+          }
+          const delta = parsed.choices?.[0]?.delta?.content;
+          if (typeof delta === "string" && delta.length > 0) {
+            sentAny = true;
+            controller.enqueue(encoder.encode(delta));
+          }
+        } catch {
+          // 파싱할 수 없는 줄은 건너뛴다.
+        }
+      };
+
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() ?? "";
+          for (const line of lines) handleLine(line);
+        }
+        buffer += decoder.decode();
+        if (buffer) handleLine(buffer);
+      } catch {
+        streamError = true;
+      }
+
+      if (!sentAny) {
+        controller.enqueue(
+          encoder.encode(
+            "AI 답변을 받지 못했어요. 잠시 후 다시 시도해주세요.",
+          ),
+        );
+      } else if (streamError) {
+        controller.enqueue(
+          encoder.encode(
+            "\n\n(답변을 받는 중에 연결이 끊겼어요. 다시 시도해주세요.)",
+          ),
+        );
+      }
+      controller.close();
+    },
+  });
+
+  return textStreamResponse(stream);
 }

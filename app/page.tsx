@@ -34,9 +34,15 @@ export default function Home() {
       ...messages,
       { role: "user", content: text },
     ];
-    setMessages(nextMessages);
+    // 답변이 흘러 들어올 빈 말풍선을 먼저 만들어 둔다.
+    setMessages([...nextMessages, { role: "assistant", content: "" }]);
     setInput("");
     setLoading(true);
+
+    const updateLast = (update: (m: Message) => Message) =>
+      setMessages((prev) =>
+        prev.map((m, i) => (i === prev.length - 1 ? update(m) : m)),
+      );
 
     try {
       const res = await fetch("/api/chat", {
@@ -44,35 +50,49 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           messages: nextMessages
-            .filter((m) => !m.error)
+            .filter((m) => !m.error && m.content.trim().length > 0)
             .map(({ role, content }) => ({ role, content })),
         }),
       });
-      const data = (await res.json().catch(() => null)) as {
-        reply?: string;
-        error?: string;
-      } | null;
 
-      if (!res.ok || !data?.reply) {
+      if (!res.ok || !res.body) {
+        const data = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
         throw new Error(data?.error ?? "서버 응답을 받지 못했어요.");
       }
 
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: data.reply as string },
-      ]);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let received = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const chunk = decoder.decode(value, { stream: true });
+        if (chunk) {
+          received += chunk;
+          updateLast((m) => ({ ...m, content: m.content + chunk }));
+        }
+      }
+      const tail = decoder.decode();
+      if (tail) {
+        received += tail;
+        updateLast((m) => ({ ...m, content: m.content + tail }));
+      }
+
+      if (!received.trim()) {
+        throw new Error("AI 답변을 받지 못했어요. 다시 시도해주세요.");
+      }
     } catch (err) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          error: true,
-          content:
-            err instanceof Error
-              ? `죄송해요, 문제가 생겼어요. ${err.message}`
-              : "죄송해요, 문제가 생겼어요. 잠시 후 다시 시도해주세요.",
-        },
-      ]);
+      updateLast((m) => ({
+        role: "assistant",
+        error: true,
+        content: m.content
+          ? `${m.content}\n\n(답변을 받는 중에 문제가 생겼어요.)`
+          : err instanceof Error
+            ? `죄송해요, 문제가 생겼어요. ${err.message}`
+            : "죄송해요, 문제가 생겼어요. 잠시 후 다시 시도해주세요.",
+      }));
     } finally {
       setLoading(false);
       textareaRef.current?.focus();
@@ -97,20 +117,19 @@ export default function Home() {
       <div className="message-list" ref={listRef} aria-live="polite">
         {messages.map((m, i) => (
           <div key={i} className={`message-row ${m.role}`}>
-            <div className={`bubble${m.error ? " error" : ""}`}>{m.content}</div>
-          </div>
-        ))}
-        {loading && (
-          <div className="message-row assistant">
-            <div className="bubble" aria-label="답변 작성 중">
-              <span className="typing">
-                <span />
-                <span />
-                <span />
-              </span>
+            <div className={`bubble${m.error ? " error" : ""}`}>
+              {m.content ? (
+                m.content
+              ) : (
+                <span className="typing" aria-label="답변 작성 중">
+                  <span />
+                  <span />
+                  <span />
+                </span>
+              )}
             </div>
           </div>
-        )}
+        ))}
       </div>
 
       <form
