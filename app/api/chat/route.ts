@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { getSettings, logChat } from "@/lib/admin";
 import { buildNaverSearchContext } from "@/lib/naver-search";
 import {
   allowedModels,
@@ -135,35 +136,56 @@ export async function POST(request: Request) {
     );
   }
 
+  const latestUserMessage = [...messages]
+    .reverse()
+    .find((m) => m.role === "user");
+  const sentimentLabel =
+    body?.sentiment?.label && SENTIMENT_TONE[body.sentiment.label]
+      ? body.sentiment.label
+      : null;
+
   const apiKey = (
     process.env.OPENROUTER_API_KEY || process.env.OPENROUTER_API_key
   )?.trim();
   const ollamaKey = ollamaApiKey();
   if (!apiKey && !ollamaKey) {
     // 데모 모드: 키가 없어도 배포된 앱이 끝까지 동작하도록 안내 답변을 돌려준다.
+    after(() =>
+      logChat({
+        user: latestUserMessage?.content ?? "",
+        reply: DEMO_REPLY,
+        selectedModel: body?.model ?? "demo",
+        usedModel: "demo",
+        sentiment: sentimentLabel,
+        fallback: false,
+        error: false,
+      }),
+    );
     return textStreamResponse(singleChunkStream(DEMO_REPLY));
   }
 
   // 네이버 검색 키가 등록돼 있으면 최신 질문으로 검색해 근거를 붙인다.
   // 키가 없거나 검색이 실패하면 null이라 검색 없이 답한다.
-  const latestUserMessage = [...messages]
-    .reverse()
-    .find((m) => m.role === "user");
-  const searchContext = latestUserMessage
-    ? await buildNaverSearchContext(latestUserMessage.content)
-    : null;
-  const sentimentTone =
-    body?.sentiment?.label && SENTIMENT_TONE[body.sentiment.label]
-      ? SENTIMENT_TONE[body.sentiment.label]
-      : null;
-  const systemPrompt = [SYSTEM_PROMPT, sentimentTone, searchContext]
+  // 관리자 설정(기본 모델·시스템 프롬프트)도 함께 읽는다. 저장소가 없으면 빈 값이다.
+  const [searchContext, settings] = await Promise.all([
+    latestUserMessage
+      ? buildNaverSearchContext(latestUserMessage.content)
+      : Promise.resolve(null),
+    getSettings(),
+  ]);
+  const sentimentTone = sentimentLabel ? SENTIMENT_TONE[sentimentLabel] : null;
+  const systemPrompt = [
+    settings.systemPrompt || SYSTEM_PROMPT,
+    sentimentTone,
+    searchContext,
+  ]
     .filter(Boolean)
     .join("\n\n");
 
   // 고른 모델이 실패하면 무료 라우터, 그다음 목록의 다른 모델로 넘어간다.
   // "ollama/<모델>"을 고른 경우에만 Ollama 클라우드를 먼저 시도하고,
   // 실패하면 기존 OpenRouter 경로로 조용히 넘어간다.
-  const models = allowedModels();
+  const models = allowedModels(settings.defaultModel);
   // OpenRouter 키가 없고 Ollama 키만 있으면 Ollama 모델을 기본으로 쓴다.
   const fallbackSelected =
     !apiKey && ollamaKey
@@ -253,6 +275,17 @@ export async function POST(request: Request) {
   }
 
   if (!upstream?.body) {
+    after(() =>
+      logChat({
+        user: latestUserMessage?.content ?? "",
+        reply: "",
+        selectedModel: selected,
+        usedModel: selected,
+        sentiment: sentimentLabel,
+        fallback: false,
+        error: true,
+      }),
+    );
     // 업스트림 오류 본문은 키 등 민감 정보가 섞일 수 있어 그대로 노출하지 않는다.
     return NextResponse.json(
       {
@@ -270,13 +303,17 @@ export async function POST(request: Request) {
   const encoder = new TextEncoder();
   let buffer = "";
 
+  let fullReply = "";
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       let upstreamError = false;
       const emit = (line: string) => {
         const { delta, error } = parseLine(line.trim());
         if (error) upstreamError = true;
-        if (delta) controller.enqueue(encoder.encode(delta));
+        if (delta) {
+          fullReply += delta;
+          controller.enqueue(encoder.encode(delta));
+        }
       };
       try {
         while (true) {
@@ -291,7 +328,30 @@ export async function POST(request: Request) {
         // OpenRouter는 생성 중 오류를 스트림 안의 error 항목으로 보낸다.
         if (upstreamError) throw new Error("upstream stream error");
         controller.close();
+        // 관리자 통계·로그용 기록. 저장소가 없으면 logChat이 조용히 건너뛴다.
+        after(() =>
+          logChat({
+            user: latestUserMessage?.content ?? "",
+            reply: fullReply,
+            selectedModel: selected,
+            usedModel,
+            sentiment: sentimentLabel,
+            fallback: usedModel !== selected,
+            error: false,
+          }),
+        );
       } catch (err) {
+        after(() =>
+          logChat({
+            user: latestUserMessage?.content ?? "",
+            reply: fullReply,
+            selectedModel: selected,
+            usedModel,
+            sentiment: sentimentLabel,
+            fallback: usedModel !== selected,
+            error: true,
+          }),
+        );
         // 중간에 끊기면 클라이언트가 오류로 알 수 있게 스트림을 실패 처리한다.
         try {
           controller.error(err);

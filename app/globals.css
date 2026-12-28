@@ -575,3 +575,238 @@ button:disabled {
     animation: none;
   }
 }
+
+/* 관리자 페이지 (/admin) */
+.admin-shell {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px 16px;
+  background: linear-gradient(160deg, #fff7f2, #fdf2f8 55%, #eef2ff);
+}
+.admin-shell.wide {
+  justify-content: flex-start;
+  align-items: stretch;
+  max-width: 880px;
+  margin: 0 auto;
+  background: transparent;
+}
+body:has(.admin-shell.wide) {
+  background: linear-gradient(160deg, #fff7f2, #fdf2f8 55%, #eef2ff);
+}
+.admin-card {
+  width: 100%;
+  max-width: 480px;
+  background: #fff;
+  border: 1px solid #f3d9e2;
+  border-radius: 20px;
+  padding: 24px;
+  box-shadow: 0 8px 24px rgba(190, 90, 130, 0.08);
+}
+.admin-shell.wide .admin-card {
+  max-width: none;
+}
+.admin-card h1 {
+  font-size: 22px;
+  margin: 0 0 12px;
+}
+.admin-card h2 {
+  font-size: 17px;
+  margin: 0 0 12px;
+}
+.admin-card h3 {
+  font-size: 14px;
+  margin: 18px 0 8px;
+}
+.admin-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.admin-header h1 {
+  font-size: 24px;
+  margin: 0;
+}
+.admin-header-actions {
+  display: flex;
+  gap: 8px;
+}
+.admin-button {
+  display: inline-block;
+  padding: 9px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--text);
+  font-size: 14px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.admin-button.primary {
+  width: 100%;
+  margin-top: 14px;
+  border: none;
+  background: linear-gradient(90deg, #f43f5e, #f97316);
+  color: #fff;
+  font-weight: 700;
+}
+.admin-button.danger {
+  color: var(--error);
+}
+.admin-button.small {
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.admin-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 14px 0 6px;
+}
+.admin-input {
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+}
+.admin-input:focus {
+  outline: 2px solid #f9a8c9;
+  border-color: transparent;
+}
+.admin-error {
+  color: var(--error);
+  font-size: 13px;
+}
+.admin-notice {
+  color: #15803d;
+  font-size: 13px;
+}
+.admin-muted {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.admin-steps {
+  line-height: 1.9;
+  font-size: 14px;
+  padding-left: 20px;
+}
+.admin-steps code,
+.admin-card code {
+  background: var(--soft);
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 12px;
+  word-break: break-all;
+}
+.admin-warn {
+  border-color: #fcd9a8;
+  background: #fffaf0;
+}
+.admin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+.admin-stat span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.admin-stat strong {
+  font-size: 24px;
+}
+.admin-stat strong.admin-stat-small {
+  font-size: 14px;
+  line-height: 1.6;
+}
+.admin-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.admin-bars li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.admin-bar-day {
+  width: 44px;
+  color: var(--muted);
+}
+.admin-bar {
+  display: inline-block;
+  height: 14px;
+  min-width: 4px;
+  max-width: 60%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f9a8c9, #fdba74);
+}
+.admin-list {
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.9;
+  font-size: 14px;
+}
+.admin-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.admin-logs {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.admin-logs li {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px;
+  background: #fffdfb;
+}
+.admin-logs p {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.admin-log-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.admin-log-meta .admin-button {
+  margin-left: auto;
+}
+.admin-form .admin-button.primary {
+  width: auto;
+  padding: 11px 22px;
+}
+@media (max-width: 560px) {
+  .admin-card {
+    padding: 18px;
+  }
+  .admin-header h1 {
+    font-size: 20px;
+  }
+}

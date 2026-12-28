@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
+import { getSettings } from "@/lib/admin";
 import { allowedModels } from "@/lib/server";
 
-// 환경 변수를 빌드 시점이 아니라 요청 시점에 읽는다.
+// 환경 변수와 관리자 설정을 빌드 시점이 아니라 요청 시점에 읽는다.
 export const dynamic = "force-dynamic";
 
-export function GET() {
-  return NextResponse.json({ models: allowedModels() });
+export async function GET() {
+  const settings = await getSettings();
+  return NextResponse.json({
+    models: allowedModels(settings.defaultModel),
+    greeting: settings.greeting || undefined,
+  });
 }

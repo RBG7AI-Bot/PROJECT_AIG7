@@ -8,12 +8,15 @@ const REDIS_TOKEN =
 
 export const hasRedis = Boolean(REDIS_URL && REDIS_TOKEN);
 
-export async function redis(commands: (string | number)[][]) {
+export async function redis(
+  commands: (string | number)[][],
+  timeoutMs = 3000,
+) {
   const res = await fetch(`${REDIS_URL}/pipeline`, {
     method: "POST",
     headers: { Authorization: `Bearer ${REDIS_TOKEN}` },
     body: JSON.stringify(commands),
-    signal: AbortSignal.timeout(3000),
+    signal: AbortSignal.timeout(timeoutMs),
     cache: "no-store",
   });
   if (!res.ok) throw new Error(`redis ${res.status}`);
@@ -79,7 +82,8 @@ export function ollamaModel(): string {
 }
 
 // 화면에서 고를 수 있는 모델. 첫 번째가 기본값이며, 이 목록 밖의 모델은 호출하지 않는다.
-export function allowedModels(): string[] {
+// 관리자 페이지에서 저장한 기본 모델(defaultOverride)이 목록에 있으면 맨 앞으로 올린다.
+export function allowedModels(defaultOverride?: string): string[] {
   const listed = (process.env.OPENROUTER_MODELS ?? "")
     .split(",")
     .map((m) => m.trim())
@@ -88,5 +92,8 @@ export function allowedModels(): string[] {
   const rest = listed.length > 0 ? listed : DEFAULT_MODELS;
   const models = [...new Set(primary ? [primary, ...rest] : rest)];
   if (ollamaApiKey()) models.push(`${OLLAMA_PREFIX}${ollamaModel()}`);
+  if (defaultOverride && models.includes(defaultOverride)) {
+    return [defaultOverride, ...models.filter((m) => m !== defaultOverride)];
+  }
   return models;
 }

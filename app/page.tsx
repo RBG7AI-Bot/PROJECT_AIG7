@@ -166,6 +166,7 @@ export default function Home() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [models, setModels] = useState<string[]>([]);
   const [model, setModel] = useState("");
+  const [greeting, setGreeting] = useState("무엇을 도와드릴까요?");
   const listRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -186,11 +187,12 @@ export default function Home() {
   useEffect(() => {
     fetch("/api/models")
       .then((res) => res.json())
-      .then((data: { models: string[] }) => {
+      .then((data: { models: string[]; greeting?: string }) => {
         let saved: string | null = null;
         try {
           saved = localStorage.getItem(MODEL_KEY);
         } catch {}
+        if (data.greeting) setGreeting(data.greeting);
         setModels(data.models);
         setModel(
           saved && data.models.includes(saved) ? saved : data.models[0],
@@ -472,7 +474,10 @@ export default function Home() {
               </li>
             ))}
         </ul>
-        <p className="sidebar-note">대화는 이 브라우저에만 저장됩니다.</p>
+        <p className="sidebar-note">
+          대화 목록은 이 브라우저에 저장되며, 서비스 운영을 위해 대화 내용이
+          서버에 기록될 수 있습니다.
+        </p>
       </aside>
 
       <main className="chat-shell">
@@ -508,7 +513,7 @@ export default function Home() {
           {ready && messages.length === 0 && (
             <div className="empty-state">
               <Character className="avatar large" />
-              <h2>무엇을 도와드릴까요?</h2>
+              <h2>{greeting}</h2>
               <p>아래에서 골라 시작하거나 직접 입력해 주세요.</p>
               <div className="examples">
                 {EXAMPLES.map((example) => (
@@ -666,7 +671,8 @@ export default function Home() {
         </form>
 
         <footer className="chat-footer">
-          AI 답변은 부정확할 수 있습니다. 중요한 내용은 꼭 확인하세요.
+          AI 답변은 부정확할 수 있습니다. 중요한 내용은 꼭 확인하세요. 서비스
+          운영을 위해 대화 내용이 기록될 수 있습니다.
         </footer>
       </main>
     </div>

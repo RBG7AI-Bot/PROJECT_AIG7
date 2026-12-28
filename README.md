@@ -62,4 +62,12 @@ npm run dev
 3. Copilot Chat(`Ctrl+Alt+I`, Mac은 `Cmd+Alt+I`)을 열어 코드 설명, 기능 추가, 버그 수정을 요청하기
 4. 변경 사항을 커밋하고 push하면 Vercel이 자동으로 다시 배포합니다
 
-대화 기록은 브라우저(localStorage)에만 저장됩니다.
+대화 목록은 브라우저(localStorage)에 저장됩니다.
+
+## 관리자 페이지 (/admin)
+
+사용량 통계, 대화 기록, 기본 모델·인사말·시스템 프롬프트 설정을 볼 수 있습니다.
+
+1. Vercel 환경 변수에 `ADMIN_PASSWORD`(Production)를 등록하고 재배포합니다. 등록 전에는 설정 안내만 표시되고 데이터는 노출되지 않습니다.
+2. 통계·로그·설정 저장을 위해 Vercel Storage/Marketplace에서 Upstash Redis를 연결합니다(`KV_REST_API_URL`/`KV_REST_API_TOKEN` 자동 생성, 또는 `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` 직접 등록). 연결 전에는 기록이 쌓이지 않습니다.
+3. 저장소가 연결되면 채팅 요청이 기록되며, 채팅 화면에도 운영 목적 기록 안내가 표시됩니다.
