@@ -611,6 +611,25 @@ function FloatingMascot({ mood }: { mood: MascotMood }) {
   );
 }
 
+
+// 모델 id를 친근한 이름 + 설명으로 바꿔 보여준다.
+function friendlyModel(id: string): { name: string; desc: string } {
+  const lower = id.toLowerCase();
+  if (lower.includes("glm-5.3") && lower.startsWith("ollama"))
+    return { name: "Ollama GLM", desc: "클라우드" };
+  if (lower.includes("glm")) return { name: "GLM 5.3", desc: "무료" };
+  if (id === "openrouter/free") return { name: "자동 선택", desc: "무료" };
+  if (lower.startsWith("gemini"))
+    return { name: lower.includes("pro") ? "Gemini Pro" : "Gemini Flash", desc: "무료 · 빠름" };
+  if (lower.startsWith("groq")) return { name: "Groq Llama", desc: "빠름" };
+  if (lower.startsWith("cloudflare")) return { name: "Cloudflare Llama", desc: "무료 한도" };
+  if (lower.startsWith("ollama")) return { name: "Ollama", desc: "클라우드" };
+  if (lower.includes("gemma")) return { name: "Gemma", desc: "무료 · 이미지" };
+  if (lower.includes("nemotron")) return { name: "Nemotron", desc: "무료" };
+  const base = id.split("/").pop()?.replace(/:free$/, "") ?? id;
+  return { name: base, desc: lower.endsWith(":free") ? "무료" : "" };
+}
+
 // 음성 버튼용 라인드로잉 아이콘. 채우지 않고 얇은 선으로만 그린다.
 function MicIcon() {
   return (
@@ -802,6 +821,7 @@ export default function Home() {
   const customGreetingRef = useRef<string | null>(null);
   const [search, setSearch] = useState("");
   const [plusOpen, setPlusOpen] = useState(false);
+  const [modelOpen, setModelOpen] = useState(false);
   const [listening, setListening] = useState(false);
   const [speakingKey, setSpeakingKey] = useState<string | null>(null);
   const [ttsSupported, setTtsSupported] = useState(false);
@@ -1541,23 +1561,6 @@ export default function Home() {
           >
             ☰
           </button>
-          {models.length > 1 ? (
-            <select
-              className="model-pill"
-              aria-label="모델 선택"
-              value={model}
-              onChange={(e) => selectModel(e.target.value)}
-              disabled={loading}
-            >
-              {models.map((id) => (
-                <option key={id} value={id}>
-                  ✦ {id}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <span className="model-pill static">✦ PROJECT AIG7</span>
-          )}
           <span className="header-spacer" />
           <span className="header-status" role="status">
             {loading ? "답변 작성 중" : ""}
@@ -1917,6 +1920,31 @@ export default function Home() {
             send(input);
           }}
         >
+          <textarea
+            ref={textareaRef}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={onKeyDown}
+            onPaste={(e) => {
+              if (e.clipboardData.files.length > 0) {
+                e.preventDefault();
+                void addFiles(e.clipboardData.files);
+              }
+            }}
+            placeholder={
+              imageMode === "generate"
+                ? "만들고 싶은 이미지를 설명해주세요"
+                : imageMode === "edit"
+                  ? "어떻게 바꿀지 설명해주세요"
+                  : pending.length > 0
+                    ? "첨부에 대해 물어보세요 (비워도 돼요)"
+                    : "메시지를 입력하세요"
+            }
+            rows={1}
+            maxLength={MAX_INPUT_CHARS}
+            aria-label="메시지 입력"
+          />
+          <div className="composer-toolbar">
           <div className="plus-wrap">
             <button
               type="button"
@@ -2028,30 +2056,69 @@ export default function Home() {
               </div>
             )}
           </div>
-          <textarea
-            ref={textareaRef}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={onKeyDown}
-            onPaste={(e) => {
-              if (e.clipboardData.files.length > 0) {
-                e.preventDefault();
-                void addFiles(e.clipboardData.files);
-              }
-            }}
-            placeholder={
-              imageMode === "generate"
-                ? "만들고 싶은 이미지를 설명해주세요"
-                : imageMode === "edit"
-                  ? "어떻게 바꿀지 설명해주세요"
-                  : pending.length > 0
-                    ? "첨부에 대해 물어보세요 (비워도 돼요)"
-                    : "메시지를 입력하세요"
-            }
-            rows={1}
-            maxLength={MAX_INPUT_CHARS}
-            aria-label="메시지 입력"
-          />
+
+            <div className="model-wrap">
+              {models.length > 1 ? (
+                <>
+                  <button
+                    type="button"
+                    className="model-pill"
+                    aria-haspopup="listbox"
+                    aria-expanded={modelOpen}
+                    aria-label="모델 선택"
+                    disabled={loading}
+                    onClick={() => setModelOpen((open) => !open)}
+                  >
+                    ✦ {friendlyModel(model).name}
+                    {friendlyModel(model).desc && (
+                      <span className="model-desc">{friendlyModel(model).desc}</span>
+                    )}
+                    <span aria-hidden="true">⌄</span>
+                  </button>
+                  {modelOpen && (
+                    <>
+                      <button
+                        type="button"
+                        className="model-backdrop"
+                        aria-label="모델 목록 닫기"
+                        onClick={() => setModelOpen(false)}
+                      />
+                      <div className="model-sheet" role="listbox" aria-label="모델 목록">
+                        {models.map((id) => {
+                          const f = friendlyModel(id);
+                          const selected = id === model;
+                          return (
+                            <button
+                              type="button"
+                              key={id}
+                              role="option"
+                              aria-selected={selected}
+                              className={`model-option${selected ? " selected" : ""}`}
+                              onClick={() => {
+                                selectModel(id);
+                                setModelOpen(false);
+                              }}
+                            >
+                              <span className="model-option-main">
+                                <span className="model-option-name">
+                                  {f.name}
+                                  {f.desc && <span className="model-desc">{f.desc}</span>}
+                                </span>
+                                <span className="model-option-id">{id}</span>
+                              </span>
+                              {selected && <span aria-hidden="true">✓</span>}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                </>
+              ) : (
+                <span className="model-pill static">✦ PROJECT AIG7</span>
+              )}
+            </div>
+            <span className="composer-spacer" />
           {micSupported && !loading && (
             <button
               type="button"
@@ -2087,6 +2154,7 @@ export default function Home() {
               ↑
             </button>
           )}
+          </div>
         </form>
         </div>
 
