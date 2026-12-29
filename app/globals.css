@@ -3295,3 +3295,7 @@ textarea.admin-input { line-height: 1.43; }
 
 /* 관리자 헤더 슬라임: 어두운 Carbon 셸 위 흰 원 배지 */
 .admin-header .admin-slime { width: 40px; height: 40px; border-radius: 50%; background: #fff; padding: 5px; box-shadow: 0 1px 4px rgba(22, 22, 22, 0.35); }
+
+/* 관리자 로그아웃 아이콘 버튼 (Carbon) */
+.admin-header .admin-logout-button { width: 48px; min-width: 48px; padding: 0; justify-content: center; }
+.admin-logout-button svg { display: block; }

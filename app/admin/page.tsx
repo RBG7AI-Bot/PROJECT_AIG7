@@ -353,8 +353,24 @@ export default function AdminPage() {
           <a className="admin-button" href="/">
             챗봇으로 돌아가기
           </a>
-          <button className="admin-button" type="button" onClick={logout}>
-            로그아웃
+          <button
+            className="admin-button admin-logout-button"
+            type="button"
+            onClick={logout}
+            aria-label="로그아웃"
+            title="로그아웃"
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 32 32"
+              fill="currentColor"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="M14 4v2H6v20h8v2H4V4h10z" />
+              <path d="m21.17 9.17 1.41 1.41L19.41 13.75H28v2h-8.59l3.17 3.17-1.41 1.41-5-5a.996.996 0 0 1 0-1.41l5-4.75z" transform="translate(0 0.5)" />
+            </svg>
           </button>
         </div>
       </header>
