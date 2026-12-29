@@ -1522,3 +1522,59 @@ a.text-button {
     animation: none !important;
   }
 }
+
+/* 상·하단 고정 영역 배경: 스크롤되는 대화 텍스트가 투명한 헤더/마스코트
+   뒤로 비쳐 겹쳐 보이지 않도록 불투명(프로스티드) 배경을 깐다. */
+.app-layout {
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg);
+}
+.chat-shell {
+  background: var(--bg);
+}
+.chat-header {
+  position: relative;
+  z-index: 13;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.94);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 6px 18px rgba(23, 23, 28, 0.05);
+}
+.message-list {
+  /* 헤더 아래에서만 스크롤되고, 첫 내용이 헤더에 가려지지 않게 */
+  scroll-padding-top: 16px;
+  overscroll-behavior: contain;
+}
+.mascot-button {
+  /* 반투명 그라데이션을 불투명 배경으로: 뒤 텍스트가 비치지 않게 */
+  background: radial-gradient(circle at 50% 78%, #d9eefb, #ffffff 72%);
+}
+.mascot-restore {
+  background: #ffffff;
+  opacity: 1;
+}
+.composer-wrap,
+.chat-footer {
+  position: relative;
+  z-index: 12;
+  flex-shrink: 0;
+  width: 100%;
+  max-width: none;
+  background: rgba(255, 255, 255, 0.94);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+}
+.composer-wrap .composer {
+  max-width: 728px;
+}
+.composer-wrap {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -6px 18px rgba(23, 23, 28, 0.05);
+}
+.chat-footer {
+  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+}
