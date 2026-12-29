@@ -658,7 +658,9 @@ function FloatingMascot({
         </span>
       </button>
       <span className="mascot-name">
+        <span className="mascot-dot" aria-hidden="true" />
         <strong>꼼꼼이</strong>
+        <span className="mascot-sep" aria-hidden="true">·</span>
         <span className="mascot-status" role="status">
           {phrase || (mood === "idle" && timeScene ? timeScene.status : status)}
         </span>
@@ -684,6 +686,41 @@ function friendlyModel(id: string): { name: string; desc: string } {
   if (lower.includes("nemotron")) return { name: "Nemotron", desc: "무료" };
   const base = id.split("/").pop()?.replace(/:free$/, "") ?? id;
   return { name: base, desc: lower.endsWith(":free") ? "무료" : "" };
+}
+
+// 추천 문구 카드용 라인 아이콘. 문구 내용에 맞춰 골라 보여준다.
+function ExampleIcon({ text }: { text: string }) {
+  const paths: Record<string, React.ReactNode> = {
+    chat: <path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5Z" />,
+    pen: <><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></>,
+    image: <><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="8.5" cy="10" r="1.5" /><path d="m21 15-5-5L5 21" /></>,
+    globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18" /></>,
+    utensils: <><path d="M7 3v7M4 3v4a3 3 0 0 0 6 0V3M7 13v8" /><path d="M17 3c-1.7 1.5-2.5 4-2.5 6.5 0 2 .8 3.5 2.5 3.5V21" /></>,
+    smile: <><circle cx="12" cy="12" r="9" /><path d="M8.5 14.5a5 5 0 0 0 7 0" /><path d="M9 9.5h.01M15 9.5h.01" /></>,
+    mail: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>,
+    map: <><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z" /><path d="M9 4v14M15 6v14" /></>,
+    bulb: <><path d="M9 18h6M10 21h4" /><path d="M12 3a6 6 0 0 1 3.5 10.9c-.7.5-1 1.2-1 2.1h-5c0-.9-.3-1.6-1-2.1A6 6 0 0 1 12 3Z" /></>,
+    book: <><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5Z" /><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" /></>,
+    camera: <><path d="M4 8h3l2-3h6l2 3h3v11H4Z" /><circle cx="12" cy="13" r="3.5" /></>,
+    list: <><path d="M9 6h11M9 12h11M9 18h11" /><path d="m4 6 1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" /></>,
+  };
+  const kind = text.includes("그려") ? "image"
+    : text.includes("번역") ? "globe"
+    : text.includes("메뉴") ? "utensils"
+    : text.includes("농담") ? "smile"
+    : text.includes("이메일") ? "mail"
+    : text.includes("여행") ? "map"
+    : text.includes("개념") ? "bulb"
+    : text.includes("시 ") ? "book"
+    : text.includes("사진") ? "camera"
+    : text.includes("목록") ? "list"
+    : text.includes("자기소개") ? "pen"
+    : "chat";
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {paths[kind]}
+    </svg>
+  );
 }
 
 // 음성 버튼용 라인드로잉 아이콘. 채우지 않고 얇은 선으로만 그린다.
@@ -2171,7 +2208,10 @@ export default function Home() {
                     key={example}
                     onClick={() => send(example, [])}
                   >
-                    {example}
+                    <span className="example-icon" aria-hidden="true">
+                      <ExampleIcon text={example} />
+                    </span>
+                    <span className="example-text">{example}</span>
                   </button>
                 ))}
               </div>
@@ -2536,7 +2576,7 @@ export default function Home() {
                     ? "첨부에 대해 물어보세요 (비워도 돼요)"
                     : composerExpanded
                       ? "메시지를 입력하세요"
-                      : "꼼꼼이에게 질문하…"
+                      : "꼼꼼이에게 질문하기"
             }
             rows={1}
             maxLength={MAX_INPUT_CHARS}
