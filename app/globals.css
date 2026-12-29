@@ -1921,3 +1921,64 @@ body {
 .message-list {
   padding-top: 34px;
 }
+
+/* 키보드 열림 레이아웃: 마스코트 이름·상태 알약이 헤더 공간 안에
+   들어가 메시지 말풍선과 겹치지 않게 하고, 키보드가 올라오면
+   헤더를 줄이고 안내 문구를 숨겨 대화 영역을 넓힌다. */
+.chat-header {
+  padding-bottom: 10px;
+}
+.chat-header::after {
+  content: none;
+}
+.mascot-wrap {
+  transform: none;
+}
+.message-list {
+  padding-top: 16px;
+}
+.chat-shell.keyboard-open .chat-header {
+  min-height: 0;
+  padding-top: calc(4px + env(safe-area-inset-top, 0px));
+  padding-bottom: 6px;
+}
+.chat-shell.keyboard-open .mascot-button {
+  width: 34px;
+  height: 34px;
+  padding: 3px;
+}
+.chat-shell.keyboard-open .mascot-status {
+  display: none;
+}
+.chat-shell.keyboard-open .mascot-name {
+  padding: 1px 9px;
+}
+.chat-shell.keyboard-open .chat-footer {
+  display: none;
+}
+.chat-shell.keyboard-open .message-list {
+  padding-top: 10px;
+  padding-bottom: 12px;
+}
+.chat-shell.keyboard-open .composer-wrap {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+/* 접힘/펼침 전환 중 iOS에서 입력 텍스트가 겹쳐 보이는 고스팅 방지:
+   레이아웃을 바꾸는 속성(height/max-width/padding)은 애니메이션하지 않는다. */
+.composer {
+  transition:
+    border-radius 0.22s ease,
+    border-color 0.2s ease,
+    box-shadow 0.22s ease;
+}
+.composer textarea {
+  transition: none;
+  font-size: 16px;
+}
+.composer .model-wrap {
+  transition: opacity 0.18s ease;
+}
+.composer .send-button {
+  transition: opacity 0.18s ease;
+}

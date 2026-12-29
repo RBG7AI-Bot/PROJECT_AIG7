@@ -757,6 +757,7 @@ export default function Home() {
   const [plusOpen, setPlusOpen] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
   const [composerFocused, setComposerFocused] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [listening, setListening] = useState(false);
   const [speakingKey, setSpeakingKey] = useState<string | null>(null);
   const [ttsSupported, setTtsSupported] = useState(false);
@@ -1024,6 +1025,8 @@ export default function Home() {
         "--app-height",
         `${vv.height}px`,
       );
+      // iOS 키보드가 올라오면 visualViewport 높이가 크게 줄어든다.
+      setKeyboardOpen(window.innerHeight - vv.height > 120);
       const el = listRef.current;
       if (el && stickToBottomRef.current) el.scrollTop = el.scrollHeight;
     };
@@ -1504,6 +1507,11 @@ export default function Home() {
             onChange={(e) => setSearch(e.target.value)}
             placeholder="검색"
             aria-label="대화 검색"
+            name="aig7-chat-search"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
           />
           <button
             type="button"
@@ -1529,7 +1537,7 @@ export default function Home() {
         </p>
       </aside>
 
-      <main className="chat-shell">
+      <main className={`chat-shell${keyboardOpen ? " keyboard-open" : ""}`}>
         <header className="chat-header">
           <button
             type="button"
@@ -1916,6 +1924,7 @@ export default function Home() {
             </div>
           )}
         <form
+          autoComplete="off"
           className={`composer ${composerExpanded ? "expanded" : "collapsed"}`}
           onSubmit={(e) => {
             e.preventDefault();
@@ -1962,6 +1971,15 @@ export default function Home() {
             rows={1}
             maxLength={MAX_INPUT_CHARS}
             aria-label="메시지 입력"
+            name="aig7-chat-message"
+            id="aig7-chat-message"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            enterKeyHint="send"
+            data-form-type="other"
+            data-lpignore="true"
           />
           <div className="composer-toolbar">
           <div className="plus-wrap">
