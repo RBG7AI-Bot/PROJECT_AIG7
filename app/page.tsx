@@ -752,6 +752,90 @@ function StopIcon() {
   );
 }
 
+function ShareIcon() {
+  return (
+    <svg
+      className="voice-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M12 15V4" />
+      <path d="m8 7 4-4 4 4" />
+      <path d="M5 12H4a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-7a1 1 0 0 0-1-1h-1" />
+    </svg>
+  );
+}
+
+// Web Share API가 있으면 공유 시트를 열고, 없으면 클립보드에 복사한다.
+async function shareText(
+  text: string,
+  title: string,
+): Promise<"shared" | "copied" | "cancelled" | "failed"> {
+  if (typeof navigator !== "undefined" && "share" in navigator) {
+    try {
+      await navigator.share({ title, text });
+      return "shared";
+    } catch (error) {
+      // 사용자가 공유 시트를 닫은 경우
+      if (error instanceof DOMException && error.name === "AbortError") {
+        return "cancelled";
+      }
+      // 그 외 오류는 클립보드 복사로 넘어간다.
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    return "copied";
+  } catch {
+    try {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand("copy");
+      area.remove();
+      return ok ? "copied" : "failed";
+    } catch {
+      return "failed";
+    }
+  }
+}
+
+function ShareButton({
+  getText,
+  title,
+  onToast,
+}: {
+  getText: () => string;
+  title: string;
+  onToast: (message: string) => void;
+}) {
+  async function share() {
+    const result = await shareText(getText(), title);
+    if (result === "copied") onToast("복사됐어요");
+    else if (result === "failed") onToast("공유하지 못했어요");
+  }
+
+  return (
+    <button
+      type="button"
+      className="text-button voice-button"
+      onClick={() => void share()}
+      aria-label="답변 공유하기"
+    >
+      <ShareIcon /> 공유
+    </button>
+  );
+}
+
 function CopyButton({ getText, label }: { getText: () => string; label: string }) {
   const [copied, setCopied] = useState(false);
 
@@ -949,6 +1033,14 @@ export default function Home() {
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [listening, setListening] = useState(false);
   const [speakingKey, setSpeakingKey] = useState<string | null>(null);
+  const [toast, setToast] = useState("");
+  const toastTimerRef = useRef<number | null>(null);
+
+  function showToast(message: string) {
+    setToast(message);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(""), 2000);
+  }
   const [ttsSupported, setTtsSupported] = useState(false);
   const [autoRead, setAutoRead] = useState(false);
   const autoReadRef = useRef(false);
@@ -1199,6 +1291,23 @@ export default function Home() {
       }
       window.speechSynthesis.speak(utterance);
     });
+  }
+
+  async function shareConversation() {
+    const lines = messages
+      .filter((m) => m.content && !m.error)
+      .map((m) => `${m.role === "user" ? "나" : "꼼꼼이"}: ${m.content}`);
+    if (lines.length === 0) {
+      showToast("공유할 대화가 없어요");
+      return;
+    }
+    const title = active?.title || "PROJECT AIG7 대화";
+    const result = await shareText(
+      `${title}\n\n${lines.join("\n\n")}`,
+      title,
+    );
+    if (result === "copied") showToast("복사됐어요");
+    else if (result === "failed") showToast("공유하지 못했어요");
   }
 
   function toggleAutoRead() {
@@ -1830,6 +1939,17 @@ export default function Home() {
               </span>
               <span>꼼꼼이 마스코트 {mascotHidden ? "보이기" : "숨기기"}</span>
             </button>
+            <button
+              type="button"
+              className="sidebar-pinned-item"
+              onClick={() => void shareConversation()}
+              disabled={messages.length === 0}
+            >
+              <span className="sidebar-pinned-icon" aria-hidden="true">
+                <ShareIcon />
+              </span>
+              <span>대화 공유</span>
+            </button>
             <div className="sidebar-theme" role="group" aria-label="화면 테마">
               <span className="sidebar-pinned-icon" aria-hidden="true">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -2154,6 +2274,13 @@ export default function Home() {
                   <div className="message-actions">
                     {m.content && !m.error && (
                       <CopyButton label="복사" getText={() => m.content} />
+                    )}
+                    {m.content && !m.error && (
+                      <ShareButton
+                        getText={() => m.content}
+                        title="PROJECT AIG7 꼼꼼이 답변"
+                        onToast={showToast}
+                      />
                     )}
                     {m.content && !m.error && ttsSupported && (
                       <button
@@ -2644,6 +2771,12 @@ export default function Home() {
           </div>
         </form>
         </div>
+
+        {toast && (
+          <div className="share-toast" role="status" aria-live="polite">
+            {toast}
+          </div>
+        )}
 
         <footer className="chat-footer">
           AI 답변은 부정확할 수 있습니다. 중요한 내용은 꼭 확인하세요. 서비스
