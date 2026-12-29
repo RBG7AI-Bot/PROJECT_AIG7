@@ -825,6 +825,7 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [plusOpen, setPlusOpen] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
+  const [composerFocused, setComposerFocused] = useState(false);
   const [listening, setListening] = useState(false);
   const [speakingKey, setSpeakingKey] = useState<string | null>(null);
   const [ttsSupported, setTtsSupported] = useState(false);
@@ -871,6 +872,16 @@ export default function Home() {
             ? "sad"
             : "idle"
         : "idle";
+  // Claude 앱처럼 평소에는 한 줄 알약, 포커스/첨부/여러 줄이면 두 줄로 펼친다.
+  const composerExpanded =
+    composerFocused ||
+    pending.length > 0 ||
+    plusOpen ||
+    modelOpen ||
+    listening ||
+    imageMode !== null ||
+    input.includes("\n") ||
+    input.length > 60;
 
   // localStorage는 브라우저에만 있으므로 첫 렌더 이후에 읽는다.
   useEffect(() => {
@@ -1064,9 +1075,36 @@ export default function Home() {
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
+    if (!composerExpanded) {
+      el.style.height = "24px";
+      el.scrollTop = 0;
+      return;
+    }
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
-  }, [input]);
+  }, [input, composerExpanded]);
+
+  // 모바일 키보드가 올라와도 입력창이 키보드 위에 붙도록 실제 보이는 높이를 쓴다.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const apply = () => {
+      document.documentElement.style.setProperty(
+        "--app-height",
+        `${vv.height}px`,
+      );
+      const el = listRef.current;
+      if (el && stickToBottomRef.current) el.scrollTop = el.scrollHeight;
+    };
+    apply();
+    vv.addEventListener("resize", apply);
+    vv.addEventListener("scroll", apply);
+    return () => {
+      vv.removeEventListener("resize", apply);
+      vv.removeEventListener("scroll", apply);
+      document.documentElement.style.removeProperty("--app-height");
+    };
+  }, []);
 
   function updateConversation(
     id: string,
@@ -1917,10 +1955,25 @@ export default function Home() {
             </div>
           )}
         <form
-          className="composer"
+          className={`composer ${composerExpanded ? "expanded" : "collapsed"}`}
           onSubmit={(e) => {
             e.preventDefault();
             send(input);
+          }}
+          onFocus={() => setComposerFocused(true)}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setComposerFocused(false);
+            }
+          }}
+          onClick={(e) => {
+            // 접힌 알약의 빈 곳을 눌러도 입력이 시작되게 한다.
+            if (
+              !composerExpanded &&
+              !(e.target as HTMLElement).closest("button")
+            ) {
+              textareaRef.current?.focus();
+            }
           }}
         >
           <textarea
@@ -1941,7 +1994,9 @@ export default function Home() {
                   ? "어떻게 바꿀지 설명해주세요"
                   : pending.length > 0
                     ? "첨부에 대해 물어보세요 (비워도 돼요)"
-                    : "메시지를 입력하세요"
+                    : composerExpanded
+                      ? "메시지를 입력하세요"
+                      : "꼼꼼이에게 질문하…"
             }
             rows={1}
             maxLength={MAX_INPUT_CHARS}
@@ -2146,7 +2201,14 @@ export default function Home() {
             <button
               key="send"
               type="submit"
-              className="send-button"
+              className={`send-button${
+                !composerExpanded &&
+                micSupported &&
+                input.trim().length === 0 &&
+                pending.length === 0
+                  ? " send-hidden"
+                  : ""
+              }`}
               disabled={
                 !ready ||
                 attaching ||
