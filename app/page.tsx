@@ -206,69 +206,205 @@ function Character({ className }: { className: string }) {
   );
 }
 
-// 항상 화면에 떠 있는 말풍선 마스코트. 상태에 따라 표정이 바뀐다.
-type MascotMood = "idle" | "thinking" | "happy" | "sad" | "speaking";
+// 항상 화면에 떠 있는 슬라임 마스코트. 상태에 따라 표정이 바뀐다.
+// 반투명 파란 돔 몸통 + 단순한 선 얼굴로 직접 그린 오리지널 캐릭터다.
+type MascotMood =
+  | "idle" // 차분한 미소
+  | "sleepy" // 졸림
+  | "curious" // 궁금함
+  | "happy" // 기쁨 ^^ 볼터치
+  | "thinking" // 집중 >_<
+  | "dizzy" // 어지러움 (긴 대기)
+  | "sad" // 공감, 눈물·땀방울
+  | "error" // 오류, 소용돌이 눈
+  | "speaking" // 음성 읽기, 입 움직임
+  | "listening" // 받아쓰기, 귀 기울임
+  | "excited" // 이미지 생성, 반짝이는 눈
+  | "wink" // 윙크
+  | "surprised" // 놀람 O 입
+  | "determined" // 의욕
+  | "embarrassed"; // 부끄러움
 
-const MASCOT_PHRASES = [
-  "안녕! 나는 꼼꼼이야.",
-  "궁금한 거 있으면 물어봐!",
-  "오늘도 같이 이야기하자.",
-  "그림도 그려줄 수 있어.",
-  "사진을 올려도 돼!",
-  "음성으로 말해도 알아들어.",
-  "헤헤, 간지러워!",
-  "뭐부터 해볼까?",
+const MASCOT_TAPS: { mood: MascotMood; phrase: string }[] = [
+  { mood: "happy", phrase: "안녕! 나는 꼼꼼이야." },
+  { mood: "curious", phrase: "궁금한 거 있으면 물어봐!" },
+  { mood: "wink", phrase: "헤헤, 간지러워!" },
+  { mood: "surprised", phrase: "깜짝이야! 놀랐잖아." },
+  { mood: "determined", phrase: "오늘도 열심히 도와줄게!" },
+  { mood: "embarrassed", phrase: "그렇게 쳐다보면 부끄러워…" },
+  { mood: "sleepy", phrase: "하암… 졸리지만 얘기는 좋아." },
+  { mood: "excited", phrase: "그림도 그려줄 수 있어!" },
+  { mood: "happy", phrase: "사진을 올려도 돼!" },
+  { mood: "listening", phrase: "음성으로 말해도 알아들어." },
+  { mood: "curious", phrase: "뭐부터 해볼까?" },
+];
+
+// 가만히 있을 때 가끔 바뀌는 표정들 (idle이 가장 자주)
+const MASCOT_IDLE_VARIANTS: MascotMood[] = [
+  "idle", "idle", "idle", "idle", "curious", "happy", "sleepy", "wink",
 ];
 
 const MASCOT_POS_KEY = "aig7-mascot-pos";
 const MASCOT_HIDDEN_KEY = "aig7-mascot-hidden";
 
 function MascotFace({ mood }: { mood: MascotMood }) {
+  const ink = "#2f6f9f";
+  const eyes: Record<MascotMood, React.ReactNode> = {
+    idle: <path className="mascot-eyes" d="M23 36v2.4M41 36v2.4" strokeWidth="4" />,
+    sleepy: <path d="M19 38q4 3 8 0M37 38q4 3 8 0" strokeWidth="2.8" />,
+    curious: (
+      <>
+        <circle cx="23" cy="36" r="2.6" fill={ink} stroke="none" />
+        <circle cx="41" cy="36" r="2.6" fill={ink} stroke="none" />
+        <path d="M18 30q5-3 9-1M37 29q4-2 9 1" strokeWidth="2.2" />
+      </>
+    ),
+    happy: <path d="M18 39q5-7 10 0M36 39q5-7 10 0" strokeWidth="3.2" />,
+    thinking: <path d="M18 34l9 4-9 4M46 34l-9 4 9 4" strokeWidth="2.8" />,
+    dizzy: (
+      <>
+        <path d="M23 33a4.5 4.5 0 1 1-4.5 4.5A3 3 0 1 0 21.5 35" strokeWidth="2.2" />
+        <path d="M41 33a4.5 4.5 0 1 1-4.5 4.5A3 3 0 1 0 39.5 35" strokeWidth="2.2" />
+      </>
+    ),
+    sad: <path d="M18 36q5 5 10 1M46 36q-5 5-10 1" strokeWidth="2.8" />,
+    error: (
+      <>
+        <path d="M23 33a4.5 4.5 0 1 1-4.5 4.5A3 3 0 1 0 21.5 35" strokeWidth="2.2" />
+        <path d="M41 33a4.5 4.5 0 1 1-4.5 4.5A3 3 0 1 0 39.5 35" strokeWidth="2.2" />
+      </>
+    ),
+    speaking: <path d="M18 39q5-7 10 0M36 39q5-7 10 0" strokeWidth="3.2" />,
+    listening: (
+      <>
+        <circle cx="23" cy="36" r="2.8" fill={ink} stroke="none" />
+        <circle cx="41" cy="36" r="2.8" fill={ink} stroke="none" />
+      </>
+    ),
+    excited: (
+      <>
+        <path className="mascot-sparkle" d="M23 30l1.8 4.2L29 36l-4.2 1.8L23 42l-1.8-4.2L17 36l4.2-1.8z" fill="#ffd166" stroke="#e8a93d" strokeWidth="1.4" />
+        <path className="mascot-sparkle delay" d="M41 30l1.8 4.2L47 36l-4.2 1.8L41 42l-1.8-4.2L35 36l4.2-1.8z" fill="#ffd166" stroke="#e8a93d" strokeWidth="1.4" />
+      </>
+    ),
+    wink: (
+      <>
+        <path d="M18 38q5 3 10 0" strokeWidth="3" />
+        <circle cx="41" cy="36" r="2.8" fill={ink} stroke="none" />
+      </>
+    ),
+    surprised: (
+      <>
+        <circle cx="23" cy="36" r="3.6" strokeWidth="2.4" />
+        <circle cx="41" cy="36" r="3.6" strokeWidth="2.4" />
+        <path d="M18 29q5-3 9-1M37 28q4-2 9 1" strokeWidth="2.2" />
+      </>
+    ),
+    determined: (
+      <>
+        <path d="M17 32l11 3M47 32l-11 3" strokeWidth="2.8" />
+        <path d="M23 39v2M41 39v2" strokeWidth="3.6" />
+      </>
+    ),
+    embarrassed: <path d="M18 39q5-6 10 0M36 39q5-6 10 0" strokeWidth="3" />,
+  };
+  const mouth: Record<MascotMood, React.ReactNode> = {
+    idle: <path d="M26 45q6 5 12 0" strokeWidth="2.6" />,
+    sleepy: <ellipse cx="32" cy="46" rx="3" ry="3.8" strokeWidth="2.2" />,
+    curious: <circle cx="32" cy="46" r="2.4" strokeWidth="2.2" />,
+    happy: <path d="M24 43q8 9 16 0q-8 3-16 0z" fill="#fff" strokeWidth="2.4" />,
+    thinking: <path d="M27 47q2.5-2 5 0t5 0" strokeWidth="2.4" />,
+    dizzy: <path d="M26 47q3-3 6 0t6 0" strokeWidth="2.4" />,
+    sad: <path d="M26 49q6-5 12 0" strokeWidth="2.6" />,
+    error: <path d="M25 48q3.5-3 7 0t7 0" strokeWidth="2.4" />,
+    speaking: <ellipse className="mascot-mouth" cx="32" cy="46" rx="4" ry="5" fill="#fff" strokeWidth="2.2" />,
+    listening: <path d="M27 45q5 4 10 0" strokeWidth="2.6" />,
+    excited: <path d="M24 43q8 10 16 0q-8 3-16 0z" fill="#fff" strokeWidth="2.4" />,
+    wink: <path d="M26 44q7 6 13 1" strokeWidth="2.6" />,
+    surprised: <ellipse cx="32" cy="47" rx="3.4" ry="4.4" fill="#fff" strokeWidth="2.2" />,
+    determined: <path d="M26 46h12" strokeWidth="2.8" />,
+    embarrassed: <path d="M28 46q4 3 8 0" strokeWidth="2.4" />,
+  };
+  const blush = mood === "happy" || mood === "embarrassed" || mood === "speaking" || mood === "excited";
   return (
     <svg
       className="mascot-face"
       viewBox="0 0 64 64"
       fill="none"
-      stroke="currentColor"
+      stroke={ink}
       strokeWidth="2.6"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
       focusable="false"
     >
-      <path d="M32 9c14 0 24 9 24 21s-10 21-24 21q-4 0-8-1l-12 7 3-12q-7-6-7-15C8 18 18 9 32 9z" />
-      {mood === "happy" || mood === "speaking" ? (
-        <path d="M19 28q4-6 8 0M37 28q4-6 8 0" strokeWidth="3.2" />
-      ) : mood === "sad" ? (
-        <path d="M19 26q4 4 8 0M37 26q4 4 8 0" strokeWidth="3" />
-      ) : mood === "thinking" ? (
-        <path d="M23 23v2M41 23v2" strokeWidth="4" />
-      ) : (
-        <path className="mascot-eyes" d="M23 25v2M41 25v2" strokeWidth="4" />
-      )}
-      {mood === "happy" ? (
-        <path d="M24 35q8 8 16 0" strokeWidth="3" />
-      ) : mood === "sad" ? (
-        <path d="M26 41q6-5 12 0" strokeWidth="3" />
-      ) : mood === "thinking" ? (
-        <circle cx="32" cy="38" r="2.6" strokeWidth="2.4" />
-      ) : mood === "speaking" ? (
-        <ellipse className="mascot-mouth" cx="32" cy="38" rx="4" ry="5" strokeWidth="2.4" />
-      ) : (
-        <path d="M25 37q7 6 14 0" />
-      )}
-      {(mood === "happy" || mood === "speaking") && (
-        <>
-          <path className="mascot-blush" d="M15 34h4M45 34h4" strokeWidth="3" />
-        </>
-      )}
-      {mood === "thinking" && (
-        <g className="mascot-thought" strokeWidth="3.4">
-          <path d="M47 12v.1" />
-          <path d="M52 8v.1" />
-          <path d="M57 5v.1" />
-        </g>
-      )}
+      <defs>
+        <linearGradient id="slime-body" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#dff2fd" />
+          <stop offset="100%" stopColor="#a8d8f2" />
+        </linearGradient>
+      </defs>
+      {/* 반투명 돔 몸통 */}
+      <path
+        d="M7 50C7 29 17.5 13 32 13s25 16 25 37q0 5-6 5H13q-6 0-6-5z"
+        fill="url(#slime-body)"
+        stroke="#7fb6d9"
+        strokeWidth="2.2"
+      />
+      {/* 안쪽에 비치는 진한 덩어리 */}
+      <path
+        d="M14 52c0-13 7-24 17-25 8-.8 14 6 15 14 .8 6-2 11-6 11H14z"
+        fill="#8ec9ec"
+        opacity="0.55"
+        stroke="none"
+      />
+      {/* 반짝이는 하이라이트 */}
+      <ellipse cx="21" cy="22" rx="6" ry="3.4" fill="#ffffff" opacity="0.85" stroke="none" transform="rotate(-18 21 22)" />
+      <circle cx="47" cy="27" r="2" fill="#ffffff" opacity="0.7" stroke="none" />
+      <g key={mood} className="mascot-expression">
+        {eyes[mood]}
+        {mouth[mood]}
+        {blush && (
+          <>
+            <ellipse className="mascot-blush" cx="15" cy="44" rx="4.4" ry="2.6" />
+            <ellipse className="mascot-blush" cx="49" cy="44" rx="4.4" ry="2.6" />
+          </>
+        )}
+        {mood === "sad" && (
+          <>
+            <path className="mascot-tear" d="M14 40q3 4.5 0 7q-3-2.5 0-7z" fill="#bfe6fb" stroke="#7fb6d9" strokeWidth="1.6" />
+            <path className="mascot-sweat" d="M52 22q3.4 5 0 7.6q-3.4-2.6 0-7.6z" fill="#dff2fd" stroke="#7fb6d9" strokeWidth="1.6" />
+          </>
+        )}
+        {(mood === "dizzy" || mood === "error") && (
+          <path className="mascot-sweat" d="M52 20q3.4 5 0 7.6q-3.4-2.6 0-7.6z" fill="#dff2fd" stroke="#7fb6d9" strokeWidth="1.6" />
+        )}
+        {mood === "sleepy" && (
+          <g className="mascot-zzz" fill={ink} stroke="none" fontSize="9" fontWeight="700">
+            <text x="48" y="18">z</text>
+            <text x="54" y="11" fontSize="7">z</text>
+          </g>
+        )}
+        {mood === "thinking" && (
+          <g className="mascot-thought" strokeWidth="3.4">
+            <path d="M50 16v.1" />
+            <path d="M55 11v.1" />
+            <path d="M59 6v.1" />
+          </g>
+        )}
+        {mood === "listening" && (
+          <g className="mascot-waves" stroke="#7fb6d9" strokeWidth="2.2">
+            <path d="M4 32q-3 6 0 12" />
+            <path d="M60 32q3 6 0 12" />
+          </g>
+        )}
+        {mood === "excited" && (
+          <g className="mascot-sparkle" fill="#ffd166" stroke="#e8a93d" strokeWidth="1.2">
+            <path d="M10 16l1.2 2.8L14 20l-2.8 1.2L10 24l-1.2-2.8L6 20l2.8-1.2z" />
+            <path d="M54 12l1 2.4L57.4 15.4 55 16.4 54 18.8l-1-2.4-2.4-1 2.4-1z" />
+          </g>
+        )}
+      </g>
     </svg>
   );
 }
@@ -276,6 +412,43 @@ function MascotFace({ mood }: { mood: MascotMood }) {
 function FloatingMascot({ mood }: { mood: MascotMood }) {
   const [phrase, setPhrase] = useState("");
   const [jumpKey, setJumpKey] = useState(0);
+  const [bigJump, setBigJump] = useState(false);
+  const [idleVariant, setIdleVariant] = useState<MascotMood>("idle");
+  const [tapMood, setTapMood] = useState<MascotMood | null>(null);
+  const [longWait, setLongWait] = useState(false);
+  const lastTapRef = useRef(0);
+  const tapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // 가만히 있을 때 가끔 표정이 바뀐다.
+  useEffect(() => {
+    if (mood !== "idle") return;
+    const id = setInterval(() => {
+      setIdleVariant(
+        MASCOT_IDLE_VARIANTS[
+          Math.floor(Math.random() * MASCOT_IDLE_VARIANTS.length)
+        ],
+      );
+    }, 6500);
+    return () => clearInterval(id);
+  }, [mood]);
+
+  // 답변이 오래 걸리면 어지러운 표정으로 바뀐다.
+  useEffect(() => {
+    if (mood !== "thinking") {
+      setLongWait(false);
+      return;
+    }
+    const id = setTimeout(() => setLongWait(true), 9000);
+    return () => clearTimeout(id);
+  }, [mood]);
+
+  const displayMood: MascotMood =
+    tapMood ??
+    (mood === "thinking" && longWait
+      ? "dizzy"
+      : mood === "idle"
+        ? idleVariant
+        : mood);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const [hidden, setHidden] = useState(false);
   const dragRef = useRef<{
@@ -304,6 +477,7 @@ function FloatingMascot({ mood }: { mood: MascotMood }) {
     } catch {}
     return () => {
       if (phraseTimerRef.current) clearTimeout(phraseTimerRef.current);
+      if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
     };
   }, []);
 
@@ -352,13 +526,22 @@ function FloatingMascot({ mood }: { mood: MascotMood }) {
       });
       return;
     }
-    // 짧게 누르면 점프하면서 한마디 한다.
+    // 짧게 누르면 랜덤 표정으로 점프하면서 한마디 한다.
+    // 빠르게 두 번 누르면 크게 점프한다.
+    const now = Date.now();
+    const isDouble = now - lastTapRef.current < 380;
+    lastTapRef.current = now;
     setJumpKey((k) => k + 1);
-    setPhrase(
-      MASCOT_PHRASES[Math.floor(Math.random() * MASCOT_PHRASES.length)],
-    );
+    setBigJump(isDouble);
+    const tap = isDouble
+      ? { mood: "excited" as MascotMood, phrase: "와아! 높이 뛰었다!" }
+      : MASCOT_TAPS[Math.floor(Math.random() * MASCOT_TAPS.length)];
+    setTapMood(tap.mood);
+    setPhrase(tap.phrase);
     if (phraseTimerRef.current) clearTimeout(phraseTimerRef.current);
     phraseTimerRef.current = setTimeout(() => setPhrase(""), 2600);
+    if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
+    tapTimerRef.current = setTimeout(() => setTapMood(null), 2600);
   }
 
   function toggleHidden(next: boolean) {
@@ -403,8 +586,12 @@ function FloatingMascot({ mood }: { mood: MascotMood }) {
         }}
         aria-label="꼼꼼이 마스코트. 누르면 인사하고, 끌면 위치를 옮길 수 있어요"
       >
-        <span key={jumpKey} className={`mascot-bob${jumpKey ? " jump" : ""}`}>
-          <MascotFace mood={mood} />
+        <span
+          key={jumpKey}
+          data-mood={displayMood}
+          className={`mascot-bob${jumpKey ? (bigJump ? " big-jump" : " jump") : ""}`}
+        >
+          <MascotFace mood={displayMood} />
         </span>
       </button>
       <button
@@ -638,10 +825,17 @@ export default function Home() {
     .reverse()
     .find((m) => m.role === "user" && m.sentiment && m.sentiment !== "pending")
     ?.sentiment;
+  const lastMessage = messages[messages.length - 1];
   const mascotMood: MascotMood = speakingKey
     ? "speaking"
-    : loading
-      ? "thinking"
+    : listening
+      ? "listening"
+      : lastMessage?.imagePending
+        ? "excited"
+        : loading
+          ? "thinking"
+          : lastMessage?.error
+            ? "error"
       : lastSentiment && lastSentiment !== "pending"
         ? lastSentiment.label === "positive"
           ? "happy"

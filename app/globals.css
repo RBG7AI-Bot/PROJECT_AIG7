@@ -1199,7 +1199,7 @@ a.text-button {
   }
 }
 
-/* 플로팅 마스코트: 입력창 위 오른쪽에 항상 떠 있는 말풍선 친구 */
+/* 플로팅 마스코트: 입력창 위 오른쪽에 항상 떠 있는 슬라임 친구 */
 .mascot-wrap {
   position: fixed;
   right: max(14px, calc((100vw - 760px) / 2 - 88px));
@@ -1213,7 +1213,7 @@ a.text-button {
   height: 64px;
   padding: 7px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.94);
+  background: radial-gradient(circle at 50% 78%, rgba(168, 216, 242, 0.35), rgba(255, 255, 255, 0.94) 72%);
   border: 1px solid var(--border);
   box-shadow: 0 8px 22px rgba(23, 23, 28, 0.14);
   color: var(--text);
@@ -1231,22 +1231,44 @@ a.text-button {
 .mascot-bob.jump {
   animation: mascot-jump 0.55s ease-out, mascot-bob 3.2s ease-in-out 0.55s infinite;
 }
+.mascot-bob.big-jump {
+  animation: mascot-big-jump 0.8s ease-out, mascot-bob 3.2s ease-in-out 0.8s infinite;
+}
+/* 표정별 몸짓: 말랑한 스쿼시&스트레치 */
+.mascot-bob[data-mood="sleepy"] { animation: mascot-sway 4.6s ease-in-out infinite; }
+.mascot-bob[data-mood="dizzy"],
+.mascot-bob[data-mood="error"] { animation: mascot-wobble 1.15s ease-in-out infinite; }
+.mascot-bob[data-mood="excited"],
+.mascot-bob[data-mood="happy"] { animation: mascot-bounce 0.9s ease-in-out infinite; }
+.mascot-bob[data-mood="sad"] { animation: mascot-droop 3.4s ease-in-out infinite; }
+.mascot-bob[data-mood="thinking"] { animation: mascot-tilt 2.2s ease-in-out infinite; }
+.mascot-bob[data-mood="listening"] { animation: mascot-bob 1.6s ease-in-out infinite; }
+.mascot-expression {
+  transform-origin: 32px 40px;
+  animation: mascot-pop 0.28s ease-out;
+}
+.mascot-sparkle { transform-origin: center; animation: mascot-twinkle 0.9s ease-in-out infinite alternate; }
+.mascot-sparkle.delay { animation-delay: 0.45s; }
+.mascot-sweat { animation: mascot-sweat-drop 1.4s ease-in infinite; }
+.mascot-tear { animation: mascot-sweat-drop 1.9s ease-in infinite; }
+.mascot-zzz { animation: mascot-zzz-float 2.4s ease-in-out infinite; }
+.mascot-waves { animation: voice-pulse 1s ease-in-out infinite; }
 .mascot-face {
   display: block;
   width: 100%;
   height: 100%;
 }
 .mascot-eyes {
-  transform-origin: 32px 26px;
+  transform-origin: 32px 37px;
   animation: mascot-blink 4.4s ease-in-out infinite;
 }
 .mascot-blush {
-  color: #f2a7bb;
-  stroke: #f2a7bb;
-  opacity: 0.85;
+  fill: #f6a8c1;
+  stroke: none;
+  opacity: 0.75;
 }
 .mascot-mouth {
-  transform-origin: 32px 38px;
+  transform-origin: 32px 46px;
   animation: mascot-talk 0.45s ease-in-out infinite alternate;
 }
 .mascot-thought {
@@ -1349,6 +1371,50 @@ a.text-button {
     transform: scaleY(1);
   }
 }
+@keyframes mascot-big-jump {
+  0% { transform: translateY(0) scale(1.12, 0.86); }
+  38% { transform: translateY(-30px) scale(0.92, 1.1) rotate(-4deg); }
+  68% { transform: translateY(0) scale(1.14, 0.84); }
+  84% { transform: translateY(-7px) scale(0.98, 1.03); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+@keyframes mascot-pop {
+  from { transform: scale(0.82); opacity: 0.35; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes mascot-sway {
+  0%, 100% { transform: translateY(1px) rotate(-2.4deg) scale(1.03, 0.97); }
+  50% { transform: translateY(2px) rotate(2.4deg) scale(1.05, 0.95); }
+}
+@keyframes mascot-wobble {
+  0%, 100% { transform: rotate(-6deg) scale(1.04, 0.96); }
+  50% { transform: rotate(6deg) scale(0.97, 1.04); }
+}
+@keyframes mascot-bounce {
+  0%, 100% { transform: translateY(0) scale(1.07, 0.93); }
+  45% { transform: translateY(-8px) scale(0.95, 1.06); }
+}
+@keyframes mascot-droop {
+  0%, 100% { transform: translateY(2px) scale(1.05, 0.94); }
+  50% { transform: translateY(3px) scale(1.07, 0.92); }
+}
+@keyframes mascot-tilt {
+  0%, 100% { transform: rotate(-3.5deg) translateY(0); }
+  50% { transform: rotate(3.5deg) translateY(-2px); }
+}
+@keyframes mascot-twinkle {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
+}
+@keyframes mascot-sweat-drop {
+  0% { transform: translateY(-2px); opacity: 0; }
+  30% { opacity: 1; }
+  100% { transform: translateY(6px); opacity: 0; }
+}
+@keyframes mascot-zzz-float {
+  0%, 100% { transform: translateY(1px); opacity: 0.65; }
+  50% { transform: translateY(-2px); opacity: 1; }
+}
 @keyframes mascot-phrase-in {
   from {
     opacity: 0;
@@ -1362,10 +1428,9 @@ a.text-button {
 @media (prefers-reduced-motion: reduce) {
   .mascot-bob,
   .mascot-bob.jump,
-  .mascot-eyes,
-  .mascot-mouth,
-  .mascot-thought,
+  .mascot-bob.big-jump,
+  .mascot-face *,
   .mascot-phrase {
-    animation: none;
+    animation: none !important;
   }
 }
