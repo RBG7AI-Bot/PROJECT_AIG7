@@ -2530,3 +2530,21 @@ body {
   padding-top: calc(72px + env(safe-area-inset-top, 0px));
   scroll-padding-top: calc(72px + env(safe-area-inset-top, 0px));
 }
+
+/* 빈 화면 인사말: 세로 중앙 정렬을 풀어 슬라임 상태 말풍선 바로 아래에
+   붙인다. 부제·추천 칩도 인사말 아래로 compact하게 이어진다. */
+.empty-state {
+  min-height: 0;
+  margin: 0;
+  padding: 14px 0 4px;
+  justify-content: flex-start;
+}
+.empty-state h2 {
+  margin: 0 0 6px;
+}
+.empty-state p {
+  margin: 0 0 16px;
+}
+.chat-shell.keyboard-open .empty-state {
+  padding-top: 8px;
+}
