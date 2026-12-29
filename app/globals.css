@@ -3353,3 +3353,95 @@ textarea.admin-input { line-height: 1.43; }
 .sidebar-install-dismiss { flex: 0 0 auto; width: 32px; height: 32px; border-radius: 50%; color: #8a8d91; font-size: 18px; line-height: 1; }
 .sidebar-install-dismiss:hover { background: #f0f2f5; color: #1c2b33; }
 .sidebar-install-hint { margin: 2px 8px 8px 44px; color: #65676b; font-size: 13px; line-height: 1.47; }
+
+/* 다크모드 (Meta 다크 토큰): 사이드바 라이트/다크/시스템 토글,
+   기본 시스템(prefers-color-scheme), localStorage 저장, layout 인라인
+   스크립트로 첫 페인트 전 적용. 슬라임·상단 버튼은 흰 원 유지. */
+.sidebar-theme { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
+.sidebar-theme-label { font-size: 15px; }
+.theme-segmented { margin-left: auto; display: flex; background: #f0f2f5; border-radius: 9999px; padding: 3px; gap: 2px; }
+.theme-segmented button { appearance: none; border: 0; background: transparent; color: #65676b; font: inherit; font-size: 13px; font-weight: 600; padding: 5px 12px; border-radius: 9999px; cursor: pointer; }
+.theme-segmented button.active { background: #ffffff; color: #0064e0; box-shadow: 0 1px 3px rgba(28, 43, 51, 0.18); }
+.theme-segmented button:focus-visible { outline: 2px solid #0064e0; outline-offset: 1px; }
+
+html[data-theme="dark"] {
+  --bg: #18191a;
+  --side: #242526;
+  --soft: #3a3b3c;
+  --text: #e4e6eb;
+  --muted: #b0b3b8;
+  --border: #3e4042;
+  --accent: #0082fb;
+  --meta-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --meta-shadow-raised: 0 4px 16px rgba(0, 0, 0, 0.45);
+  color-scheme: dark;
+}
+html[data-theme="dark"] body { background: #18191a; color: #e4e6eb; }
+html[data-theme="dark"] :focus-visible { outline-color: #0082fb; }
+html[data-theme="dark"] .chat-footer { color: #8a8d91; }
+html[data-theme="dark"] .examples button { background: #242526; border-color: #3e4042; color: #e4e6eb; }
+html[data-theme="dark"] .examples button:hover { background: #2d2e2f; border-color: #4e4f50; }
+html[data-theme="dark"] .message-row.assistant .bubble { background: #242526; color: #e4e6eb; }
+html[data-theme="dark"] .message-row.assistant .bubble.error { background: #242526; color: #ff8a8d; border-color: rgba(250, 56, 62, 0.5); }
+html[data-theme="dark"] .bubble a, html[data-theme="dark"] .markdown a { color: #0082fb; }
+html[data-theme="dark"] .markdown code, html[data-theme="dark"] .code-block { background: #242526; color: #e4e6eb; }
+html[data-theme="dark"] .markdown pre { background: #242526; }
+html[data-theme="dark"] .markdown blockquote { color: #b0b3b8; border-color: #3e4042; }
+html[data-theme="dark"] .markdown th, html[data-theme="dark"] .markdown td { border-color: #3e4042; }
+html[data-theme="dark"] .hljs { background: #242526; color: #e4e6eb; }
+html[data-theme="dark"] .rating[aria-pressed="true"] { background: rgba(0, 130, 251, 0.18); color: #0082fb !important; }
+html[data-theme="dark"] .sentiment-badge { background: rgba(0, 130, 251, 0.18); color: #4da3ff; }
+html[data-theme="dark"] .sentiment-badge.positive { background: rgba(66, 183, 42, 0.2); color: #7ee787; }
+html[data-theme="dark"] .sentiment-badge.negative { background: rgba(250, 56, 62, 0.18); color: #ff8a8d; }
+html[data-theme="dark"] .sentiment-badge.neutral, html[data-theme="dark"] .sentiment-badge.pending { background: #3a3b3c; color: #b0b3b8; }
+html[data-theme="dark"] .composer { background: #242526; border-color: #3e4042; }
+html[data-theme="dark"] .composer:focus-within { border-color: #0082fb; box-shadow: 0 0 0 3px rgba(0, 130, 251, 0.25), var(--meta-shadow-raised); }
+html[data-theme="dark"] .composer textarea::placeholder { color: #8a8d91; }
+html[data-theme="dark"] .model-pill { background: #3a3b3c; color: #4da3ff; }
+html[data-theme="dark"] .model-pill:hover { background: #4e4f50; }
+html[data-theme="dark"] .model-sheet, html[data-theme="dark"] .plus-menu { background: #242526; border-color: #3e4042; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); color: #e4e6eb; }
+html[data-theme="dark"] .model-option:hover, html[data-theme="dark"] .model-option.selected, html[data-theme="dark"] .plus-menu button:hover { background: #3a3b3c; }
+html[data-theme="dark"] .model-option.selected .model-option-name { color: #0082fb; }
+html[data-theme="dark"] .plus-button:hover, html[data-theme="dark"] .mic-button:hover { background: #3a3b3c; }
+html[data-theme="dark"] .attach-chip, html[data-theme="dark"] .file-chip { background: #242526; border-color: #3e4042; color: #e4e6eb; }
+html[data-theme="dark"] .image-mode-banner { background: rgba(0, 130, 251, 0.15); color: #b0b3b8; }
+/* 상단: 슬라임 흰 원·상태 말풍선·메뉴 버튼은 다크에서도 흰 원 유지 */
+html[data-theme="dark"] .chat-header .circle-button { background: rgba(255, 255, 255, 0.92); color: #1c2b33; border-color: rgba(255, 255, 255, 0.25); }
+html[data-theme="dark"] .chat-header .circle-button:hover { background: #ffffff; }
+html[data-theme="dark"] .message-avatar { background: rgba(255, 255, 255, 0.92); border-color: rgba(255, 255, 255, 0.25); }
+/* 사이드바 */
+html[data-theme="dark"] .sidebar { background: #242526; border-right-color: #3e4042; box-shadow: 18px 0 44px rgba(0, 0, 0, 0.5); color: #e4e6eb; }
+html[data-theme="dark"] .sidebar-scrim { background: rgba(0, 0, 0, 0.65); }
+html[data-theme="dark"] .sidebar-pinned-item:hover, html[data-theme="dark"] .sidebar-sort:hover,
+html[data-theme="dark"] .sidebar-list li:hover, html[data-theme="dark"] .sidebar-list li.active { background: #3a3b3c; }
+html[data-theme="dark"] .sidebar-list li.active .chat-title { color: #0082fb; }
+html[data-theme="dark"] .sidebar-avatar { background: rgba(0, 130, 251, 0.2); }
+html[data-theme="dark"] .sidebar-bottom .sidebar-search input { background: #3a3b3c; color: #e4e6eb; }
+html[data-theme="dark"] .sidebar-bottom .sidebar-search input:focus { background: #242526; outline-color: #0082fb; }
+html[data-theme="dark"] .sidebar-install-row .sidebar-install, html[data-theme="dark"] .sidebar-install .sidebar-pinned-icon { color: #0082fb; }
+html[data-theme="dark"] .sidebar-install-dismiss:hover { background: #3a3b3c; color: #e4e6eb; }
+html[data-theme="dark"] .sidebar-install-hint, html[data-theme="dark"] .sidebar-note, html[data-theme="dark"] .sidebar-empty { color: #b0b3b8; }
+html[data-theme="dark"] .theme-segmented { background: #3a3b3c; }
+html[data-theme="dark"] .theme-segmented button { color: #b0b3b8; }
+html[data-theme="dark"] .theme-segmented button.active { background: #242526; color: #0082fb; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
+
+/* 관리자 다크 (Carbon gray 100/90): 같은 테마 선택을 따른다 */
+html[data-theme="dark"] body:has(.admin-shell) { background: #161616; }
+html[data-theme="dark"] .admin-shell {
+  --cds-gray-100: #f4f4f4; --cds-gray-80: #c6c6c6; --cds-gray-70: #a8a8a8;
+  --cds-gray-60: #8d8d8d; --cds-gray-30: #525252; --cds-gray-20: #393939;
+  --cds-gray-10: #262626; --cds-blue-10: #002d9c; --cds-blue-20: #0043ce;
+  background: #161616; color: #f4f4f4;
+}
+html[data-theme="dark"] .admin-card, html[data-theme="dark"] .admin-tabs,
+html[data-theme="dark"] .admin-stat, html[data-theme="dark"] .admin-logs li,
+html[data-theme="dark"] .admin-notice, html[data-theme="dark"] .admin-warn { background: #262626; }
+html[data-theme="dark"] .admin-header { background: #161616; border-bottom: 1px solid #393939; }
+html[data-theme="dark"] .admin-header h1 { color: #f4f4f4; }
+html[data-theme="dark"] .admin-bottom-bar { background: linear-gradient(transparent, #161616 30%); }
+html[data-theme="dark"] .admin-modal { background: #262626; color: #f4f4f4; }
+html[data-theme="dark"] .admin-modal-close { color: #f4f4f4; }
+html[data-theme="dark"] .admin-modal-close:hover { background: #393939; }
+html[data-theme="dark"] .admin-badge { color: #d0e2ff; }
+html[data-theme="dark"] .admin-badge.neutral { background: #393939; color: #f4f4f4; }
+html[data-theme="dark"] .admin-delete-button:hover { background: rgba(218, 30, 40, 0.25); color: #ffb3b8; }

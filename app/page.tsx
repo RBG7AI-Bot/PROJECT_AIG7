@@ -65,6 +65,8 @@ const MODEL_KEY = "aig7-model";
 const MODEL_DEFAULT_V2_KEY = "aig7-model-default-v2";
 const OLD_DEFAULT_MODEL = "z-ai/glm-5.3:free";
 const AUTOREAD_KEY = "aig7-autoread";
+const THEME_KEY = "aig7-theme";
+type ThemePref = "light" | "dark" | "system";
 const NEW_TITLE = "새 대화";
 const MAX_CONVERSATIONS = 30;
 const MAX_INPUT_CHARS = 4000;
@@ -742,6 +744,46 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [mascotHidden, setMascotHidden] = useState(false);
+  // 다크모드: 라이트/다크/시스템. 첫 페인트 적용은 layout 인라인 스크립트가 한다.
+  const [themePref, setThemePref] = useState<ThemePref>("system");
+
+  useEffect(() => {
+    const pref = document.documentElement.dataset.themePref;
+    if (pref === "light" || pref === "dark" || pref === "system") {
+      setThemePref(pref);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (themePref !== "system") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => applyTheme("system");
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [themePref]);
+
+  function applyTheme(pref: ThemePref) {
+    const dark =
+      pref === "dark" ||
+      (pref === "system" &&
+        window.matchMedia("(prefers-color-scheme: dark)").matches);
+    const el = document.documentElement;
+    el.dataset.theme = dark ? "dark" : "light";
+    el.dataset.themePref = pref;
+    el.style.colorScheme = dark ? "dark" : "light";
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", dark ? "#18191a" : "#0064e0");
+  }
+
+  function changeTheme(pref: ThemePref) {
+    setThemePref(pref);
+    try {
+      localStorage.setItem(THEME_KEY, pref);
+    } catch {}
+    applyTheme(pref);
+  }
 
   useEffect(() => {
     try {
@@ -1661,6 +1703,33 @@ export default function Home() {
               </span>
               <span>꼼꼼이 마스코트 {mascotHidden ? "보이기" : "숨기기"}</span>
             </button>
+            <div className="sidebar-theme" role="group" aria-label="화면 테마">
+              <span className="sidebar-pinned-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
+                </svg>
+              </span>
+              <span className="sidebar-theme-label">테마</span>
+              <div className="theme-segmented">
+                {(
+                  [
+                    ["light", "라이트"],
+                    ["dark", "다크"],
+                    ["system", "시스템"],
+                  ] as [ThemePref, string][]
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={themePref === value ? "active" : ""}
+                    aria-pressed={themePref === value}
+                    onClick={() => changeTheme(value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
             {!isStandalone && !installDismissed && (
               <>
                 <div className="sidebar-install-row">
