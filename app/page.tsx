@@ -206,6 +206,219 @@ function Character({ className }: { className: string }) {
   );
 }
 
+// 항상 화면에 떠 있는 말풍선 마스코트. 상태에 따라 표정이 바뀐다.
+type MascotMood = "idle" | "thinking" | "happy" | "sad" | "speaking";
+
+const MASCOT_PHRASES = [
+  "안녕! 나는 꼼꼼이야.",
+  "궁금한 거 있으면 물어봐!",
+  "오늘도 같이 이야기하자.",
+  "그림도 그려줄 수 있어.",
+  "사진을 올려도 돼!",
+  "음성으로 말해도 알아들어.",
+  "헤헤, 간지러워!",
+  "뭐부터 해볼까?",
+];
+
+const MASCOT_POS_KEY = "aig7-mascot-pos";
+const MASCOT_HIDDEN_KEY = "aig7-mascot-hidden";
+
+function MascotFace({ mood }: { mood: MascotMood }) {
+  return (
+    <svg
+      className="mascot-face"
+      viewBox="0 0 64 64"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M32 9c14 0 24 9 24 21s-10 21-24 21q-4 0-8-1l-12 7 3-12q-7-6-7-15C8 18 18 9 32 9z" />
+      {mood === "happy" || mood === "speaking" ? (
+        <path d="M19 28q4-6 8 0M37 28q4-6 8 0" strokeWidth="3.2" />
+      ) : mood === "sad" ? (
+        <path d="M19 26q4 4 8 0M37 26q4 4 8 0" strokeWidth="3" />
+      ) : mood === "thinking" ? (
+        <path d="M23 23v2M41 23v2" strokeWidth="4" />
+      ) : (
+        <path className="mascot-eyes" d="M23 25v2M41 25v2" strokeWidth="4" />
+      )}
+      {mood === "happy" ? (
+        <path d="M24 35q8 8 16 0" strokeWidth="3" />
+      ) : mood === "sad" ? (
+        <path d="M26 41q6-5 12 0" strokeWidth="3" />
+      ) : mood === "thinking" ? (
+        <circle cx="32" cy="38" r="2.6" strokeWidth="2.4" />
+      ) : mood === "speaking" ? (
+        <ellipse className="mascot-mouth" cx="32" cy="38" rx="4" ry="5" strokeWidth="2.4" />
+      ) : (
+        <path d="M25 37q7 6 14 0" />
+      )}
+      {(mood === "happy" || mood === "speaking") && (
+        <>
+          <path className="mascot-blush" d="M15 34h4M45 34h4" strokeWidth="3" />
+        </>
+      )}
+      {mood === "thinking" && (
+        <g className="mascot-thought" strokeWidth="3.4">
+          <path d="M47 12v.1" />
+          <path d="M52 8v.1" />
+          <path d="M57 5v.1" />
+        </g>
+      )}
+    </svg>
+  );
+}
+
+function FloatingMascot({ mood }: { mood: MascotMood }) {
+  const [phrase, setPhrase] = useState("");
+  const [jumpKey, setJumpKey] = useState(0);
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const [hidden, setHidden] = useState(false);
+  const dragRef = useRef<{
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    moved: boolean;
+  } | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const phraseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(MASCOT_POS_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as { x: number; y: number };
+        if (Number.isFinite(parsed.x) && Number.isFinite(parsed.y)) {
+          setPos({
+            x: Math.min(Math.max(4, parsed.x), window.innerWidth - 72),
+            y: Math.min(Math.max(4, parsed.y), window.innerHeight - 72),
+          });
+        }
+      }
+      setHidden(localStorage.getItem(MASCOT_HIDDEN_KEY) === "1");
+    } catch {}
+    return () => {
+      if (phraseTimerRef.current) clearTimeout(phraseTimerRef.current);
+    };
+  }, []);
+
+  function clamp(x: number, y: number) {
+    return {
+      x: Math.min(Math.max(4, x), window.innerWidth - 72),
+      y: Math.min(Math.max(4, y), window.innerHeight - 72),
+    };
+  }
+
+  function onPointerDown(e: React.PointerEvent<HTMLButtonElement>) {
+    const rect = wrapRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    dragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: rect.left,
+      originY: rect.top,
+      moved: false,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+
+  function onPointerMove(e: React.PointerEvent<HTMLButtonElement>) {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) < 7) return;
+    drag.moved = true;
+    setPos(clamp(drag.originX + dx, drag.originY + dy));
+  }
+
+  function onPointerUp() {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    if (!drag) return;
+    if (drag.moved) {
+      setPos((current) => {
+        if (current) {
+          try {
+            localStorage.setItem(MASCOT_POS_KEY, JSON.stringify(current));
+          } catch {}
+        }
+        return current;
+      });
+      return;
+    }
+    // 짧게 누르면 점프하면서 한마디 한다.
+    setJumpKey((k) => k + 1);
+    setPhrase(
+      MASCOT_PHRASES[Math.floor(Math.random() * MASCOT_PHRASES.length)],
+    );
+    if (phraseTimerRef.current) clearTimeout(phraseTimerRef.current);
+    phraseTimerRef.current = setTimeout(() => setPhrase(""), 2600);
+  }
+
+  function toggleHidden(next: boolean) {
+    setHidden(next);
+    try {
+      localStorage.setItem(MASCOT_HIDDEN_KEY, next ? "1" : "0");
+    } catch {}
+  }
+
+  if (hidden) {
+    return (
+      <button
+        type="button"
+        className="mascot-restore"
+        onClick={() => toggleHidden(false)}
+        aria-label="꼼꼼이 마스코트 다시 보이기"
+      >
+        <MascotFace mood="idle" />
+      </button>
+    );
+  }
+
+  return (
+    <div
+      ref={wrapRef}
+      className="mascot-wrap"
+      style={pos ? { left: pos.x, top: pos.y, right: "auto", bottom: "auto" } : undefined}
+    >
+      {phrase && (
+        <div className="mascot-phrase" role="status">
+          {phrase}
+        </div>
+      )}
+      <button
+        type="button"
+        className="mascot-button"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={() => {
+          dragRef.current = null;
+        }}
+        aria-label="꼼꼼이 마스코트. 누르면 인사하고, 끌면 위치를 옮길 수 있어요"
+      >
+        <span key={jumpKey} className={`mascot-bob${jumpKey ? " jump" : ""}`}>
+          <MascotFace mood={mood} />
+        </span>
+      </button>
+      <button
+        type="button"
+        className="mascot-hide"
+        onClick={() => toggleHidden(true)}
+        aria-label="마스코트 숨기기"
+      >
+        ×
+      </button>
+    </div>
+  );
+}
+
 // 음성 버튼용 라인드로잉 아이콘. 채우지 않고 얇은 선으로만 그린다.
 function MicIcon() {
   return (
@@ -421,6 +634,21 @@ export default function Home() {
   const active = conversations.find((c) => c.id === activeId);
   const messages = active?.messages ?? [];
   const ready = active !== undefined;
+  const lastSentiment = [...messages]
+    .reverse()
+    .find((m) => m.role === "user" && m.sentiment && m.sentiment !== "pending")
+    ?.sentiment;
+  const mascotMood: MascotMood = speakingKey
+    ? "speaking"
+    : loading
+      ? "thinking"
+      : lastSentiment && lastSentiment !== "pending"
+        ? lastSentiment.label === "positive"
+          ? "happy"
+          : lastSentiment.label === "negative"
+            ? "sad"
+            : "idle"
+        : "idle";
 
   // localStorage는 브라우저에만 있으므로 첫 렌더 이후에 읽는다.
   useEffect(() => {
@@ -1662,6 +1890,8 @@ export default function Home() {
           )}
         </form>
         </div>
+
+        <FloatingMascot mood={mascotMood} />
 
         <footer className="chat-footer">
           AI 답변은 부정확할 수 있습니다. 중요한 내용은 꼭 확인하세요. 서비스
