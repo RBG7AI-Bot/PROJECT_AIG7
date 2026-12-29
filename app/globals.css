@@ -2481,3 +2481,52 @@ body {
   margin-top: 4px;
   padding: 2px 9px 3px;
 }
+
+/* 슬라임 원형 배지: 프로스티드 흰 원 안에 슬라임을 넣어 또렷하게.
+   상단 나머지는 투명 유지(메뉴·원 안 슬라임·오른쪽 버튼+상태 말풍선),
+   메뉴 오픈 시 헤더째 숨겨지는 기존 규칙 그대로. */
+.mascot-button,
+.mascot-restore {
+  width: 54px;
+  height: 54px;
+  padding: 5px;
+  border-radius: 50% !important;
+  background: rgba(255, 255, 255, 0.88) !important;
+  -webkit-backdrop-filter: blur(8px) saturate(1.3);
+  backdrop-filter: blur(8px) saturate(1.3);
+  border: 1px solid rgba(23, 23, 28, 0.07) !important;
+  box-shadow: 0 4px 16px rgba(23, 23, 28, 0.14) !important;
+  overflow: hidden;
+}
+.mascot-button:hover,
+.mascot-button:active,
+.mascot-button:focus,
+.mascot-restore:hover,
+.mascot-restore:active,
+.mascot-restore:focus {
+  background: rgba(255, 255, 255, 0.94) !important;
+  box-shadow: 0 4px 16px rgba(23, 23, 28, 0.16) !important;
+}
+.mascot-button .mascot-bob,
+.mascot-restore .mascot-face {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.mascot-button .mascot-face {
+  width: 100%;
+  height: 100%;
+}
+.chat-shell.keyboard-open .mascot-button {
+  width: 42px;
+  height: 42px;
+  padding: 4px;
+}
+.message-list {
+  padding-top: calc(96px + env(safe-area-inset-top, 0px));
+  scroll-padding-top: calc(96px + env(safe-area-inset-top, 0px));
+}
+.chat-shell.keyboard-open .message-list {
+  padding-top: calc(72px + env(safe-area-inset-top, 0px));
+  scroll-padding-top: calc(72px + env(safe-area-inset-top, 0px));
+}
