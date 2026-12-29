@@ -3271,3 +3271,27 @@ textarea.admin-input { line-height: 1.43; }
 .admin-tab.active { color: var(--cds-gray-100, #161616); font-weight: 600; border-bottom-color: var(--cds-blue-60, #0f62fe); }
 .admin-tab:focus-visible { outline: 2px solid var(--cds-blue-60, #0f62fe); outline-offset: -2px; }
 .admin-tabpanel { display: flex; flex-direction: column; gap: 16px; }
+
+/* 관리자 설정 버튼(상단·하단) + 설정 팝업(Carbon modal) */
+.admin-bottom-bar { position: sticky; bottom: 0; z-index: 40; display: flex; justify-content: flex-end; padding: 12px 0 calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, #f4f4f4 30%); }
+.admin-modal-overlay { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(22, 22, 22, 0.5); }
+.admin-modal { width: 100%; max-width: 560px; max-height: calc(100dvh - 32px); overflow-y: auto; background: #fff; color: #161616; border-radius: 0; box-shadow: 0 12px 40px rgba(22, 22, 22, 0.28); padding: 24px; }
+.admin-modal:focus { outline: none; }
+.admin-modal-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 8px; }
+.admin-modal-header h2 { margin: 0; font-size: 20px; font-weight: 400; line-height: 1.4; }
+.admin-modal-close { appearance: none; border: 0; background: transparent; width: 40px; height: 40px; margin: -8px -8px 0 0; font-size: 24px; line-height: 1; color: #161616; cursor: pointer; }
+.admin-modal-close:hover { background: #e0e0e0; }
+.admin-modal-close:focus-visible, .admin-settings-button:focus-visible { outline: 2px solid #0f62fe; outline-offset: -2px; }
+.admin-modal-actions { display: flex; justify-content: flex-end; gap: 0; margin-top: 24px; }
+.admin-modal-actions .admin-button { flex: 0 1 200px; }
+.admin-modal-cancel { background: #393939; color: #fff; }
+.admin-modal-cancel:hover { background: #4c4c4c; }
+@media (max-width: 640px) {
+  .admin-modal-overlay { padding: 0; align-items: stretch; }
+  .admin-modal { max-width: none; max-height: 100dvh; padding: 20px 16px calc(20px + env(safe-area-inset-bottom)); }
+  .admin-modal-actions .admin-button { flex: 1 1 0; }
+  .admin-bottom-bar .admin-settings-button { flex: 1 1 auto; }
+}
+
+/* 관리자 헤더 슬라임: 어두운 Carbon 셸 위 흰 원 배지 */
+.admin-header .admin-slime { width: 40px; height: 40px; border-radius: 50%; background: #fff; padding: 5px; box-shadow: 0 1px 4px rgba(22, 22, 22, 0.35); }

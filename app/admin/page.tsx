@@ -75,6 +75,9 @@ export default function AdminPage() {
   const [notice, setNotice] = useState("");
   const [tab, setTab] = useState<"overview" | "models" | "logs" | "settings">("overview");
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsDialogRef = useRef<HTMLDivElement | null>(null);
+  const settingsReturnFocusRef = useRef<HTMLElement | null>(null);
   const [form, setForm] = useState({
     defaultModel: "",
     systemPrompt: "",
@@ -165,8 +168,60 @@ export default function AdminPage() {
     setNotice(
       res.ok ? "설정을 저장했어요." : (json?.error ?? "저장하지 못했어요."),
     );
-    if (res.ok) await load();
+    if (res.ok) {
+      await load();
+      if (settingsOpen) closeSettings();
+    }
   }
+
+  function openSettings(e: React.MouseEvent<HTMLButtonElement>) {
+    settingsReturnFocusRef.current = e.currentTarget;
+    setNotice("");
+    setSettingsOpen(true);
+  }
+
+  function closeSettings() {
+    setSettingsOpen(false);
+    settingsReturnFocusRef.current?.focus();
+  }
+
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const dialog = settingsDialogRef.current;
+    const focusables = () =>
+      Array.from(
+        dialog?.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      );
+    (focusables()[0] ?? dialog)?.focus();
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeSettings();
+      } else if (e.key === "Tab") {
+        const items = focusables();
+        if (items.length === 0) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    }
+    document.addEventListener("keydown", onKeyDown);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = prevOverflow;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settingsOpen]);
 
   const TABS = [
     { id: "overview", label: "개요 · 접속자" },
@@ -292,6 +347,9 @@ export default function AdminPage() {
       <header className="admin-header">
         <h1><img className="admin-slime" src="/icon.svg" alt="꼼꼼이 슬라임" />PROJECT AIG7 관리자</h1>
         <div className="admin-header-actions">
+          <button className="admin-button admin-settings-button" type="button" onClick={openSettings} aria-haspopup="dialog">
+            ⚙ 설정
+          </button>
           <a className="admin-button" href="/">
             챗봇으로 돌아가기
           </a>
@@ -664,6 +722,117 @@ export default function AdminPage() {
           )}
         </form>
       </section>
+        </div>
+      )}
+
+      <div className="admin-bottom-bar">
+        <button className="admin-button primary admin-settings-button" type="button" onClick={openSettings} aria-haspopup="dialog">
+          ⚙ 설정
+        </button>
+      </div>
+
+      {settingsOpen && (
+        <div
+          className="admin-modal-overlay"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) closeSettings();
+          }}
+        >
+          <div
+            ref={settingsDialogRef}
+            className="admin-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="admin-settings-title"
+            tabIndex={-1}
+          >
+            <div className="admin-modal-header">
+              <h2 id="admin-settings-title">설정</h2>
+              <button
+                className="admin-modal-close"
+                type="button"
+                onClick={closeSettings}
+                aria-label="설정 닫기"
+              >
+                ×
+              </button>
+            </div>
+            <p className="admin-muted">
+              지금 고를 수 있는 모델: {modelList.join(", ") || "없음"}. API
+              키는 여기서 바꾸지 않고 Vercel 환경 변수에서 관리해요.
+            </p>
+            <form onSubmit={saveSettings} className="admin-form">
+              <label className="admin-label" htmlFor="admin-modal-default-model">
+                기본 모델
+              </label>
+              <select
+                id="admin-modal-default-model"
+                className="admin-input"
+                value={form.defaultModel}
+                onChange={(e) =>
+                  setForm({ ...form, defaultModel: e.target.value })
+                }
+                disabled={!data?.storage}
+              >
+                <option value="">환경 변수 기본값 사용</option>
+                {modelList.map((model) => (
+                  <option key={model} value={model}>
+                    {model}
+                  </option>
+                ))}
+              </select>
+              <label className="admin-label" htmlFor="admin-modal-greeting">
+                첫 화면 인사말
+              </label>
+              <input
+                id="admin-modal-greeting"
+                className="admin-input"
+                value={form.greeting}
+                onChange={(e) => setForm({ ...form, greeting: e.target.value })}
+                placeholder="무엇을 도와드릴까요?"
+                maxLength={200}
+                disabled={!data?.storage}
+              />
+              <label className="admin-label" htmlFor="admin-modal-system-prompt">
+                시스템 프롬프트 (챗봇 성격 지시)
+              </label>
+              <textarea
+                id="admin-modal-system-prompt"
+                className="admin-input"
+                value={form.systemPrompt}
+                onChange={(e) =>
+                  setForm({ ...form, systemPrompt: e.target.value })
+                }
+                placeholder="비워두면 기본 지시를 사용해요."
+                rows={4}
+                maxLength={2000}
+                disabled={!data?.storage}
+              />
+              {notice && <p className="admin-notice">{notice}</p>}
+              {!data?.storage && (
+                <p className="admin-muted">
+                  저장소가 연결되면 여기서 기본 모델·인사말·시스템 프롬프트를
+                  바꿀 수 있어요.
+                </p>
+              )}
+              <div className="admin-modal-actions">
+                <button
+                  className="admin-button admin-modal-cancel"
+                  type="button"
+                  onClick={closeSettings}
+                >
+                  취소
+                </button>
+                <button
+                  className="admin-button primary"
+                  type="submit"
+                  disabled={!data?.storage}
+                >
+                  설정 저장
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </main>
