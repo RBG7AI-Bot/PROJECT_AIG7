@@ -148,7 +148,7 @@ function pickExamples(): string[] {
     const j = Math.floor(Math.random() * (i + 1));
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
-  return shuffled.slice(0, 4);
+  return shuffled.slice(0, 2);
 }
 
 function createConversation(): Conversation {
@@ -1014,7 +1014,7 @@ export default function Home() {
   const [models, setModels] = useState<string[]>([]);
   const [model, setModel] = useState("");
   const [greeting, setGreeting] = useState("무엇을 도와드릴까요?");
-  const [examples, setExamples] = useState<string[]>(EXAMPLES.slice(0, 4));
+  const [examples, setExamples] = useState<string[]>(EXAMPLES.slice(0, 2));
   const customGreetingRef = useRef<string | null>(null);
   const [search, setSearch] = useState("");
   const [pinnedOpen, setPinnedOpen] = useState(true);
