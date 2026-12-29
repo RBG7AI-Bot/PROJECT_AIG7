@@ -2531,13 +2531,13 @@ body {
   scroll-padding-top: calc(72px + env(safe-area-inset-top, 0px));
 }
 
-/* 빈 화면 인사말: 슬라임 상태 말풍선 아래에 200px 간격을 두고 배치한다.
+/* 빈 화면 인사말: 슬라임 상태 말풍선 아래에 100px 간격을 두고 배치한다.
    부제·추천 칩도 인사말 아래로 compact하게 이어지며, 메시지 목록이
    스크롤되므로 작은 화면에서도 칩까지 닿을 수 있다. */
 .empty-state {
   min-height: 0;
   margin: 0;
-  padding: 214px 0 4px;
+  padding: 114px 0 4px;
   justify-content: flex-start;
 }
 .empty-state h2 {
