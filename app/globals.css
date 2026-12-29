@@ -1146,3 +1146,55 @@ body:has(.admin-shell.wide) {
 a.text-button {
   text-decoration: none;
 }
+
+/* 음성 버튼 라인드로잉 아이콘 */
+.voice-icon {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  vertical-align: -4px;
+}
+.mic-button {
+  color: #7a6a58;
+}
+.mic-button .voice-icon {
+  width: 21px;
+  height: 21px;
+}
+.mic-button.listening {
+  color: #d9534f;
+}
+.mic-button.listening .voice-icon {
+  animation: voice-pulse 1.1s ease-in-out infinite;
+}
+.voice-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.voice-button.speaking {
+  color: #d97706;
+}
+.voice-icon.speaking .voice-wave {
+  animation: voice-pulse 1.1s ease-in-out infinite;
+}
+.voice-icon.speaking .wave-2 {
+  animation-delay: 0.25s;
+}
+@keyframes voice-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(1.12);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mic-button.listening .voice-icon,
+  .voice-icon.speaking .voice-wave {
+    animation: none;
+  }
+}

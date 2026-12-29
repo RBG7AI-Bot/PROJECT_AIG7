@@ -133,6 +133,72 @@ function Character({ className }: { className: string }) {
   );
 }
 
+// 음성 버튼용 라인드로잉 아이콘. 채우지 않고 얇은 선으로만 그린다.
+function MicIcon() {
+  return (
+    <svg
+      className="voice-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5.5 11a6.5 6.5 0 0 0 13 0" />
+      <path d="M12 17.5V21" />
+      <path d="M8.5 21h7" />
+    </svg>
+  );
+}
+
+function SpeakerIcon({ speaking }: { speaking?: boolean }) {
+  return (
+    <svg
+      className={`voice-icon${speaking ? " speaking" : ""}`}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" />
+      {speaking ? (
+        <>
+          <path className="voice-wave wave-1" d="M15.5 9.5a4 4 0 0 1 0 5" />
+          <path className="voice-wave wave-2" d="M18 7a7.5 7.5 0 0 1 0 10" />
+        </>
+      ) : (
+        <path d="M15.5 9.5a4 4 0 0 1 0 5" />
+      )}
+    </svg>
+  );
+}
+
+function StopIcon() {
+  return (
+    <svg
+      className="voice-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect x="7" y="7" width="10" height="10" rx="2" />
+    </svg>
+  );
+}
+
 function CopyButton({ getText, label }: { getText: () => string; label: string }) {
   const [copied, setCopied] = useState(false);
 
@@ -1125,7 +1191,9 @@ export default function Home() {
                     {m.content && !m.error && ttsSupported && (
                       <button
                         type="button"
-                        className="text-button"
+                        className={`text-button voice-button${
+                          speakingKey === `${activeId}-${i}` ? " speaking" : ""
+                        }`}
                         onClick={() => speak(m.content, `${activeId}-${i}`)}
                         aria-label={
                           speakingKey === `${activeId}-${i}`
@@ -1133,9 +1201,15 @@ export default function Home() {
                             : "답변 음성으로 듣기"
                         }
                       >
-                        {speakingKey === `${activeId}-${i}`
-                          ? "⏹ 중지"
-                          : "🔊 듣기"}
+                        {speakingKey === `${activeId}-${i}` ? (
+                          <>
+                            <StopIcon /> 중지
+                          </>
+                        ) : (
+                          <>
+                            <SpeakerIcon /> 듣기
+                          </>
+                        )}
                       </button>
                     )}
                     {m.model &&
@@ -1417,7 +1491,8 @@ export default function Home() {
                     toggleAutoRead();
                   }}
                 >
-                  🔊 답변 자동 읽기 {autoRead ? "끄기" : "켜기"}
+                  <SpeakerIcon speaking={autoRead} /> 답변 자동 읽기{" "}
+                  {autoRead ? "끄기" : "켜기"}
                 </button>
                 <button
                   type="button"
@@ -1473,7 +1548,7 @@ export default function Home() {
               onClick={startDictation}
               aria-label={listening ? "음성 입력 중" : "음성으로 입력"}
             >
-              🎙
+              <MicIcon />
             </button>
           )}
           {loading ? (
