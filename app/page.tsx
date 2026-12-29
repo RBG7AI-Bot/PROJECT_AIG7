@@ -210,32 +210,6 @@ function loadState(): { conversations: Conversation[]; activeId: string } {
   return { conversations: [first], activeId: first.id };
 }
 
-// 말풍선 캐릭터. 눈 애니메이션은 globals.css에서 처리한다.
-function Character({ className }: { className: string }) {
-  return (
-    <svg
-      className={className}
-      viewBox="0 0 64 64"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d="M32 9c14 0 24 9 24 21s-10 21-24 21q-4 0-8-1l-12 7 3-12q-7-6-7-15C8 18 18 9 32 9z" />
-      <path className="eyes-dot" d="M23 25v2M41 25v2" strokeWidth="4" />
-      <path
-        className="eyes-smile"
-        d="M19 28q4-6 8 0M37 28q4-6 8 0"
-        strokeWidth="3.2"
-      />
-      <path d="M25 37q7 6 14 0" />
-    </svg>
-  );
-}
-
 // 항상 화면에 떠 있는 슬라임 마스코트. 상태에 따라 표정이 바뀐다.
 // 반투명 파란 돔 몸통 + 단순한 선 얼굴로 직접 그린 오리지널 캐릭터다.
 type MascotMood =
@@ -1574,7 +1548,9 @@ export default function Home() {
               onClick={() => toggleMascotHidden(!mascotHidden)}
               aria-pressed={!mascotHidden}
             >
-              <span className="sidebar-pinned-icon" aria-hidden="true">🫧</span>
+              <span className="sidebar-pinned-icon slime" aria-hidden="true">
+                <MascotFace mood="idle" />
+              </span>
               <span>꼼꼼이 마스코트 {mascotHidden ? "보이기" : "숨기기"}</span>
             </button>
           </div>
@@ -1748,7 +1724,9 @@ export default function Home() {
             return (
               <div key={i} className={`message-row ${m.role}`}>
                 {m.role === "assistant" && (
-                  <Character className="avatar small" />
+                  <span className="message-avatar" aria-hidden="true">
+                    <MascotFace mood="idle" />
+                  </span>
                 )}
                 <div
                   className={`bubble${m.error ? " error" : ""}${

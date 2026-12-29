@@ -16,14 +16,20 @@ export default function Image() {
           flexDirection: "column",
           alignItems: "center",
           justifyContent: "center",
-          background: "#ffffff",
-          color: "#17171c",
+          background: "#f0f2f5",
+          color: "#1c2b33",
         }}
       >
-        <div style={{ fontSize: 34, letterSpacing: 8, color: "#6b6b76" }}>
+        <svg width="180" height="180" viewBox="0 0 64 64">
+          <path d="M7 50C7 29 17.5 13 32 13s25 16 25 37q0 5-6 5H13q-6 0-6-5z" fill="#a8d8f2" stroke="#7fb6d9" strokeWidth="2.2" />
+          <ellipse cx="21" cy="22" rx="6" ry="3.4" fill="#ffffff" opacity="0.85" />
+          <path d="M23 36v2.4M41 36v2.4" stroke="#2f6f9f" strokeWidth="4" strokeLinecap="round" />
+          <path d="M26 45q6 5 12 0" fill="none" stroke="#2f6f9f" strokeWidth="2.6" strokeLinecap="round" />
+        </svg>
+        <div style={{ fontSize: 34, letterSpacing: 8, color: "#65676b" }}>
           AI CHATBOT
         </div>
-        <div style={{ fontSize: 104, fontWeight: 800, color: "#4f46e5" }}>
+        <div style={{ fontSize: 104, fontWeight: 800, color: "#0064e0" }}>
           PROJECT AIG7
         </div>
       </div>
