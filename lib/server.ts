@@ -299,9 +299,9 @@ export function cloudflareModel(): string {
 }
 
 // Google Gemini 모델. GEMINI_API_KEY가 등록돼 있을 때만 "gemini/<모델>"로 나타난다.
-// 기본 모델은 무료 티어가 있는 Gemini 3.8 Flash.
+// 기본 모델은 무료 티어 한도가 넉넉하고 빠른 Gemini 3.5 Flash-Lite.
 export const GEMINI_PREFIX = "gemini/";
-const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
+const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 
 export function geminiApiKey(): string | undefined {
   return process.env.GEMINI_API_KEY?.trim() || undefined;

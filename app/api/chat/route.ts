@@ -536,9 +536,6 @@ export async function POST(request: Request) {
             parts,
           };
         }),
-        generationConfig: {
-          thinkingConfig: { thinkingLevel: "low" },
-        },
       };
       const bearer =
         attempt.provider === "ollama"
