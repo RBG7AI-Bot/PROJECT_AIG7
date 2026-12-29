@@ -1,20 +1,75 @@
 import { createHash } from "node:crypto";
+import { connect as netConnect, type Socket } from "node:net";
+import { connect as tlsConnect } from "node:tls";
 
-// Upstash Redis REST. Vercel 연동 시 생기는 KV_REST_API_* 이름도 받는다.
-const REDIS_URL =
-  process.env.UPSTASH_REDIS_REST_URL ?? process.env.KV_REST_API_URL;
-const REDIS_TOKEN =
-  process.env.UPSTASH_REDIS_REST_TOKEN ?? process.env.KV_REST_API_TOKEN;
+// Redis 저장소. 아래 순서로 연결 방법을 정한다.
+// 1. Upstash REST 환경 변수 (UPSTASH_REDIS_REST_* 또는 Vercel 연동의 KV_REST_API_*)
+// 2. REDIS_URL이 Upstash 주소(rediss://default:<토큰>@<호스트>.upstash.io)면
+//    토큰이 곧 REST 토큰이므로 https://<호스트> REST로 유도한다.
+// 3. 그 외 REDIS_URL(redis:// 또는 rediss://)은 RESP 프로토콜로 직접 연결한다.
+// REDIS_URL 값(비밀번호 포함)은 서버에서만 읽고 어디에도 노출하지 않는다.
+type RedisConfig =
+  | { kind: "rest"; url: string; token: string }
+  | {
+      kind: "resp";
+      host: string;
+      port: number;
+      tls: boolean;
+      username: string;
+      password: string;
+      db: number;
+    };
 
-export const hasRedis = Boolean(REDIS_URL && REDIS_TOKEN);
+function redisConfig(): RedisConfig | null {
+  const restUrl =
+    process.env.UPSTASH_REDIS_REST_URL ?? process.env.KV_REST_API_URL;
+  const restToken =
+    process.env.UPSTASH_REDIS_REST_TOKEN ?? process.env.KV_REST_API_TOKEN;
+  if (restUrl && restToken) {
+    return { kind: "rest", url: restUrl.replace(/\/$/, ""), token: restToken };
+  }
 
-export async function redis(
+  const raw = process.env.REDIS_URL?.trim();
+  if (!raw) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "redis:" && parsed.protocol !== "rediss:") {
+    return null;
+  }
+  const password = decodeURIComponent(parsed.password ?? "");
+  const username = decodeURIComponent(parsed.username ?? "") || "default";
+
+  if (parsed.hostname.endsWith(".upstash.io") && password) {
+    return { kind: "rest", url: `https://${parsed.hostname}`, token: password };
+  }
+
+  const db = Number(parsed.pathname.replace("/", "")) || 0;
+  return {
+    kind: "resp",
+    host: parsed.hostname,
+    port: Number(parsed.port) || 6379,
+    tls: parsed.protocol === "rediss:",
+    username,
+    password,
+    db,
+  };
+}
+
+const config = redisConfig();
+export const hasRedis = config !== null;
+
+async function redisRest(
+  cfg: Extract<RedisConfig, { kind: "rest" }>,
   commands: (string | number)[][],
-  timeoutMs = 3000,
+  timeoutMs: number,
 ) {
-  const res = await fetch(`${REDIS_URL}/pipeline`, {
+  const res = await fetch(`${cfg.url}/pipeline`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${REDIS_TOKEN}` },
+    headers: { Authorization: `Bearer ${cfg.token}` },
     body: JSON.stringify(commands),
     signal: AbortSignal.timeout(timeoutMs),
     cache: "no-store",
@@ -24,6 +79,134 @@ export async function redis(
   const failed = data.find((d) => d.error);
   if (failed) throw new Error(failed.error);
   return data.map((d) => d.result);
+}
+
+// ---- RESP 직접 연결 (외부 패키지 없이 최소 구현) ----
+
+function encodeCommand(args: (string | number)[]): Buffer {
+  const parts = [`*${args.length}\r\n`];
+  for (const arg of args) {
+    const text = String(arg);
+    parts.push(`$${Buffer.byteLength(text)}\r\n${text}\r\n`);
+  }
+  return Buffer.from(parts.join(""));
+}
+
+// 버퍼에서 응답 하나를 읽는다. 아직 다 안 왔으면 null.
+function parseReply(
+  buf: Buffer,
+  offset: number,
+): { value: unknown; next: number } | null {
+  if (offset >= buf.length) return null;
+  const type = String.fromCharCode(buf[offset]);
+  const lineEnd = buf.indexOf("\r\n", offset);
+  if (lineEnd === -1) return null;
+  const line = buf.toString("utf8", offset + 1, lineEnd);
+  const after = lineEnd + 2;
+
+  if (type === "+") return { value: line, next: after };
+  if (type === "-") return { value: new Error(line), next: after };
+  if (type === ":") return { value: Number(line), next: after };
+  if (type === "$") {
+    const len = Number(line);
+    if (len === -1) return { value: null, next: after };
+    if (buf.length < after + len + 2) return null;
+    return {
+      value: buf.toString("utf8", after, after + len),
+      next: after + len + 2,
+    };
+  }
+  if (type === "*") {
+    const count = Number(line);
+    if (count === -1) return { value: null, next: after };
+    const items: unknown[] = [];
+    let pos = after;
+    for (let i = 0; i < count; i++) {
+      const item = parseReply(buf, pos);
+      if (!item) return null;
+      items.push(item.value);
+      pos = item.next;
+    }
+    return { value: items, next: pos };
+  }
+  throw new Error(`redis protocol: unknown reply type ${type}`);
+}
+
+async function redisResp(
+  cfg: Extract<RedisConfig, { kind: "resp" }>,
+  commands: (string | number)[][],
+  timeoutMs: number,
+) {
+  const setup: (string | number)[][] = [];
+  if (cfg.password) {
+    setup.push(
+      cfg.username && cfg.username !== "default"
+        ? ["AUTH", cfg.username, cfg.password]
+        : ["AUTH", cfg.password],
+    );
+  }
+  if (cfg.db > 0) setup.push(["SELECT", cfg.db]);
+  const all = [...setup, ...commands];
+
+  return new Promise<unknown[]>((resolve, reject) => {
+    let socket: Socket;
+    const timer = setTimeout(() => {
+      socket.destroy();
+      reject(new Error("redis timeout"));
+    }, timeoutMs);
+
+    const onConnect = () => {
+      socket.write(Buffer.concat(all.map(encodeCommand)));
+    };
+    socket = cfg.tls
+      ? tlsConnect(
+          { host: cfg.host, port: cfg.port, servername: cfg.host },
+          onConnect,
+        )
+      : netConnect({ host: cfg.host, port: cfg.port }, onConnect);
+
+    let buffer = Buffer.alloc(0);
+    const replies: unknown[] = [];
+    socket.on("data", (chunk: Buffer) => {
+      buffer = Buffer.concat([buffer, chunk]);
+      try {
+        let offset = 0;
+        while (replies.length < all.length) {
+          const parsed = parseReply(buffer, offset);
+          if (!parsed) break;
+          replies.push(parsed.value);
+          offset = parsed.next;
+        }
+        buffer = buffer.subarray(offset);
+      } catch (err) {
+        clearTimeout(timer);
+        socket.destroy();
+        reject(err);
+        return;
+      }
+      if (replies.length === all.length) {
+        clearTimeout(timer);
+        socket.end();
+        const failed = replies.find((r) => r instanceof Error);
+        if (failed) reject(failed);
+        else resolve(replies.slice(setup.length));
+      }
+    });
+    socket.on("error", (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
+  });
+}
+
+export async function redis(
+  commands: (string | number)[][],
+  timeoutMs = 3000,
+) {
+  if (!config) throw new Error("redis not configured");
+  return config.kind === "rest"
+    ? redisRest(config, commands, timeoutMs)
+    : redisResp(config, commands, timeoutMs);
 }
 
 const WINDOW_SECONDS = 60;

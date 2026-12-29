@@ -167,6 +167,10 @@ export default function Home() {
   const [models, setModels] = useState<string[]>([]);
   const [model, setModel] = useState("");
   const [greeting, setGreeting] = useState("무엇을 도와드릴까요?");
+  const [search, setSearch] = useState("");
+  const [plusOpen, setPlusOpen] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [micSupported, setMicSupported] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -201,6 +205,39 @@ export default function Home() {
       // 목록을 못 받으면 선택 상자 없이 서버 기본 모델을 쓴다.
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    const w = window as unknown as Record<string, unknown>;
+    setMicSupported(
+      Boolean(w.SpeechRecognition ?? w.webkitSpeechRecognition),
+    );
+  }, []);
+
+  function startDictation() {
+    const w = window as unknown as Record<string, unknown>;
+    const Ctor = (w.SpeechRecognition ?? w.webkitSpeechRecognition) as
+      | (new () => {
+          lang: string;
+          interimResults: boolean;
+          onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+          onend: (() => void) | null;
+          onerror: (() => void) | null;
+          start: () => void;
+        })
+      | undefined;
+    if (!Ctor || listening) return;
+    const recognition = new Ctor();
+    recognition.lang = "ko-KR";
+    recognition.interimResults = false;
+    recognition.onresult = (e) => {
+      const transcript = e.results[0]?.[0]?.transcript ?? "";
+      if (transcript) setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
+    };
+    recognition.onend = () => setListening(false);
+    recognition.onerror = () => setListening(false);
+    setListening(true);
+    recognition.start();
+  }
 
   // 감정 분석 모델(BERT)을 한가할 때 미리 받아 둔다. 실패해도 채팅은 그대로.
   useEffect(() => {
@@ -435,22 +472,35 @@ export default function Home() {
 
   return (
     <div className="app-layout">
+      {sidebarOpen && (
+        <button
+          type="button"
+          className="sidebar-scrim"
+          aria-label="대화 목록 닫기"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
       <aside
         id="chat-sidebar"
         className={`sidebar${sidebarOpen ? " open" : ""}`}
         aria-label="대화 목록"
       >
+        <div className="sidebar-brand">PROJECT AIG7</div>
         <button
           type="button"
           className="new-chat"
           onClick={startNewChat}
           disabled={loading}
         >
-          + 새 대화
+          ✎ 새 대화
         </button>
+        <div className="sidebar-section">최근 항목</div>
         <ul>
           {[...conversations]
             .sort((a, b) => b.updatedAt - a.updatedAt)
+            .filter((c) =>
+              c.title.toLowerCase().includes(search.trim().toLowerCase()),
+            )
             .map((c) => (
               <li key={c.id} className={c.id === activeId ? "active" : ""}>
                 <button
@@ -474,6 +524,23 @@ export default function Home() {
               </li>
             ))}
         </ul>
+        <div className="sidebar-search">
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="검색"
+            aria-label="대화 검색"
+          />
+          <button
+            type="button"
+            className="sidebar-new"
+            onClick={startNewChat}
+            disabled={loading}
+            aria-label="새 대화 시작"
+          >
+            ✎
+          </button>
+        </div>
         <p className="sidebar-note">
           대화 목록은 이 브라우저에 저장되며, 서비스 운영을 위해 대화 내용이
           서버에 기록될 수 있습니다.
@@ -482,19 +549,45 @@ export default function Home() {
 
       <main className="chat-shell">
         <header className="chat-header">
-          <Character className="avatar" />
-          <div className="chat-identity">
-            <h1>PROJECT AIG7</h1>
-            <p role="status">{loading ? "답변 작성 중" : "대화 가능"}</p>
-          </div>
           <button
             type="button"
-            className="menu-toggle"
+            className="circle-button"
             onClick={() => setSidebarOpen((open) => !open)}
             aria-expanded={sidebarOpen}
             aria-controls="chat-sidebar"
+            aria-label="대화 목록 열기/닫기"
           >
-            {sidebarOpen ? "닫기" : "대화 목록"}
+            ☰
+          </button>
+          {models.length > 1 ? (
+            <select
+              className="model-pill"
+              aria-label="모델 선택"
+              value={model}
+              onChange={(e) => selectModel(e.target.value)}
+              disabled={loading}
+            >
+              {models.map((id) => (
+                <option key={id} value={id}>
+                  ✦ {id}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="model-pill static">✦ PROJECT AIG7</span>
+          )}
+          <span className="header-spacer" />
+          <span className="header-status" role="status">
+            {loading ? "답변 작성 중" : ""}
+          </span>
+          <button
+            type="button"
+            className="circle-button"
+            onClick={startNewChat}
+            disabled={loading}
+            aria-label="새 대화"
+          >
+            ✎
           </button>
         </header>
 
@@ -622,6 +715,41 @@ export default function Home() {
             send(input);
           }}
         >
+          <div className="plus-wrap">
+            <button
+              type="button"
+              className="plus-button"
+              onClick={() => setPlusOpen((open) => !open)}
+              aria-expanded={plusOpen}
+              aria-label="추가 메뉴"
+            >
+              +
+            </button>
+            {plusOpen && (
+              <div className="plus-menu" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setPlusOpen(false);
+                    startNewChat();
+                  }}
+                >
+                  ✎ 새 대화 시작
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setPlusOpen(false);
+                    setSidebarOpen(true);
+                  }}
+                >
+                  ☰ 대화 목록 보기
+                </button>
+              </div>
+            )}
+          </div>
           <textarea
             ref={textareaRef}
             value={input}
@@ -632,30 +760,25 @@ export default function Home() {
             maxLength={MAX_INPUT_CHARS}
             aria-label="메시지 입력"
           />
-          <div className="composer-bar">
-            {models.length > 1 && (
-              <select
-                className="model-select"
-                aria-label="모델 선택"
-                value={model}
-                onChange={(e) => selectModel(e.target.value)}
-                disabled={loading}
-              >
-                {models.map((id) => (
-                  <option key={id} value={id}>
-                    {id}
-                  </option>
-                ))}
-              </select>
-            )}
+          {micSupported && !loading && (
+            <button
+              type="button"
+              className={`mic-button${listening ? " listening" : ""}`}
+              onClick={startDictation}
+              aria-label={listening ? "음성 입력 중" : "음성으로 입력"}
+            >
+              🎙
+            </button>
+          )}
           {loading ? (
             <button
               key="stop"
               type="button"
-              className="send-button"
+              className="send-button stop"
               onClick={() => abortRef.current?.abort()}
+              aria-label="답변 중지"
             >
-              중지
+              ■
             </button>
           ) : (
             <button
@@ -663,11 +786,11 @@ export default function Home() {
               type="submit"
               className="send-button"
               disabled={!ready || input.trim().length === 0}
+              aria-label="보내기"
             >
-              보내기
+              ↑
             </button>
           )}
-          </div>
         </form>
 
         <footer className="chat-footer">

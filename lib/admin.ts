@@ -3,7 +3,7 @@ import { hasRedis, redis } from "@/lib/server";
 
 // 관리자 페이지(/admin) 서버 전용 모듈.
 // - 비밀번호는 ADMIN_PASSWORD 환경 변수로만 받는다. 코드/클라이언트에 넣지 않는다.
-// - 통계·대화 로그·설정은 Upstash Redis(UPSTASH_REDIS_REST_* 또는 KV_REST_API_*)에
+// - 통계·대화 로그·설정은 Redis(REDIS_URL, UPSTASH_REDIS_REST_* 또는 KV_REST_API_*)에
 //   저장한다. Redis가 연결되지 않으면 아무것도 저장하지 않고, 관리자 화면에
 //   연결 방법을 안내한다.
 

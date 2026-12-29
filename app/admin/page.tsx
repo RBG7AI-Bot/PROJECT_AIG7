@@ -263,8 +263,9 @@ export default function AdminPage() {
             </li>
             <li>
               <strong>Upstash Redis</strong>를 추가하고 이 프로젝트에 연결해요.
-              환경 변수(<code>KV_REST_API_URL</code>,{" "}
-              <code>KV_REST_API_TOKEN</code>)가 자동으로 생겨요.
+              환경 변수(<code>REDIS_URL</code> 또는{" "}
+              <code>KV_REST_API_URL</code>/<code>KV_REST_API_TOKEN</code>)가
+              자동으로 생겨요.
             </li>
             <li>다시 배포한 뒤 챗봇에 질문을 하나 보내보세요.</li>
           </ol>

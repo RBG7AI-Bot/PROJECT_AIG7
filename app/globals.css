@@ -810,3 +810,184 @@ body:has(.admin-shell.wide) {
     font-size: 20px;
   }
 }
+
+/* 메뉴 UI: 참고 이미지의 구조(햄버거 서랍·원형 버튼·알약 입력창)를
+   기존 밝은 디자인 언어 그대로 적용한다. */
+.sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 20;
+  width: min(300px, 86vw);
+  visibility: hidden;
+  transform: translateX(-105%);
+  transition: transform 0.22s ease, visibility 0.22s;
+  box-shadow: 12px 0 32px rgba(23, 23, 28, 0.12);
+}
+.sidebar.open {
+  visibility: visible;
+  transform: none;
+}
+.sidebar-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 19;
+  background: rgba(23, 23, 28, 0.32);
+}
+.sidebar-brand {
+  font-size: 20px;
+  font-weight: 700;
+  padding: 6px 8px 2px;
+}
+.sidebar-section {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 8px 8px 0;
+}
+.sidebar-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sidebar-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--soft);
+  font: inherit;
+  outline: none;
+}
+.sidebar-search input:focus {
+  border-color: #b9b7f4;
+  background: #fff;
+}
+.sidebar-new {
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--text);
+  color: #fff;
+  font-size: 16px;
+}
+.chat-header {
+  border-bottom: none;
+  padding: 14px 16px 6px;
+}
+.circle-button {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--soft);
+  font-size: 17px;
+  display: grid;
+  place-items: center;
+}
+.circle-button:hover {
+  background: #e9e9ee;
+}
+.model-pill {
+  min-width: 0;
+  max-width: min(46vw, 340px);
+  padding: 11px 16px;
+  border: none;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.model-pill.static {
+  color: var(--text);
+}
+.header-spacer {
+  flex: 1;
+}
+.header-status {
+  color: var(--muted);
+  font-size: 12px;
+}
+.composer {
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 6px;
+  border-radius: 999px;
+  padding: 8px 8px 8px 10px;
+}
+.composer textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 4px;
+}
+.plus-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+.plus-button,
+.mic-button {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  font-size: 20px;
+  display: grid;
+  place-items: center;
+}
+.plus-button:hover,
+.mic-button:hover {
+  background: var(--soft);
+}
+.mic-button {
+  font-size: 16px;
+}
+.mic-button.listening {
+  background: #fdeeee;
+}
+.plus-menu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 10px);
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(23, 23, 28, 0.14);
+}
+.plus-menu button {
+  padding: 10px 12px;
+  text-align: left;
+  font-size: 14px;
+  border-radius: 10px;
+}
+.plus-menu button:hover {
+  background: var(--soft);
+}
+.send-button {
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 18px;
+  display: grid;
+  place-items: center;
+}
+.send-button.stop {
+  font-size: 13px;
+}
+@media (max-width: 800px) {
+  .menu-toggle {
+    display: none;
+  }
+  .model-pill {
+    max-width: 52vw;
+  }
+}

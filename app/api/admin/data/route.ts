@@ -13,11 +13,18 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   if (!isAdminConfigured()) {
     // 비밀번호가 없으면 설정 안내만 보여주고 데이터는 노출하지 않는다.
-    return NextResponse.json({ configured: false });
+    return NextResponse.json({
+      configured: false,
+      storageConfigured: isStorageConfigured(),
+    });
   }
   if (!isAdminRequest(request)) {
     return NextResponse.json(
-      { configured: true, error: "로그인이 필요해요." },
+      {
+        configured: true,
+        storageConfigured: isStorageConfigured(),
+        error: "로그인이 필요해요.",
+      },
       { status: 401 },
     );
   }
