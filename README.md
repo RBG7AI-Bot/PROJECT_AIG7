@@ -1,6 +1,6 @@
 # PROJECT AIG7
 
-OpenRouter 기반 AI 챗봇 웹앱입니다. Next.js(App Router, TypeScript)로 만들었고, Vercel에 배포됩니다.
+Gemini를 기본 모델로 쓰는 AI 챗봇 웹앱입니다. Next.js(App Router, TypeScript)로 만들었고, Vercel에 배포됩니다.
 
 API 키가 아직 설정되지 않은 상태에서는 **데모 모드**로 동작해 안내 답변을 돌려줍니다. 키를 설정하면 실제 AI 답변이 시작됩니다.
 
@@ -37,13 +37,13 @@ npm run dev
 
 네이버 키 두 개를 모두 등록하면, 챗봇이 답변 전에 네이버 웹문서·뉴스·블로그를 검색해 그 결과를 근거로 답하고 출처 링크를 표시합니다. 키가 없거나 검색이 실패하면 기존처럼 검색 없이 답합니다.
 
-`OLLAMA_API_KEY`를 등록하면 모델 선택 목록에 `ollama/<모델>`이 나타납니다. 그 모델을 직접 고를 때만 Ollama 클라우드(https://ollama.com/v1)를 호출하고, 기본 모델은 무료 OpenRouter 모델이라 고르지 않으면 Ollama 요금이 나가지 않습니다. Ollama 호출이 실패하면 기존 OpenRouter 경로로 자동 전환됩니다. Ollama 클라우드는 사용량에 따라 요금이 부과될 수 있으니 ollama.com의 요금 안내를 확인하세요.
+`OLLAMA_API_KEY`를 등록하면 모델 선택 목록에 `ollama/<모델>`이 나타납니다. 그 모델을 직접 고를 때만 Ollama 클라우드(https://ollama.com/v1)를 호출하고, 기본 모델은 무료 Gemini 모델이라 고르지 않으면 Ollama 요금이 나가지 않습니다. Ollama 호출이 실패하면 Gemini → Groq → OpenRouter 무료 순으로 자동 전환됩니다. Ollama 클라우드는 사용량에 따라 요금이 부과될 수 있으니 ollama.com의 요금 안내를 확인하세요.
 
-`GROQ_API_KEY`를 등록하면 `groq/openai/gpt-oss-120b`이, `CLOUDFLARE_ACCOUNT_ID`와 `CLOUDFLARE_API_TOKEN`을 모두 등록하면 `cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast`가 모델 선택 목록에 나타납니다. 직접 고를 때만 해당 제공자를 호출하고, 실패하면 무료 OpenRouter 모델로 자동 전환됩니다. Groq와 Cloudflare Workers AI 모두 무료 사용량이 있지만 한도를 넘으면 요금이 부과될 수 있으니 각 서비스의 요금 안내를 확인하세요.
+`GROQ_API_KEY`를 등록하면 `groq/openai/gpt-oss-120b`이, `CLOUDFLARE_ACCOUNT_ID`와 `CLOUDFLARE_API_TOKEN`을 모두 등록하면 `cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast`가 모델 선택 목록에 나타납니다. Groq는 Gemini가 실패했을 때 폴백으로도 호출되고, Cloudflare는 직접 고르거나 앞 제공자들이 실패했을 때 호출됩니다. 실패하면 OpenRouter 무료 모델로 자동 전환됩니다. Groq와 Cloudflare Workers AI 모두 무료 사용량이 있지만 한도를 넘으면 요금이 부과될 수 있으니 각 서비스의 요금 안내를 확인하세요.
 
-입력창의 + 버튼으로 사진/이미지, 카메라 촬영, 문서(txt·md·csv·json·pdf·docx)를 첨부할 수 있습니다. 한 번에 4개까지, 문서는 10MB까지이며 이미지는 전송 전에 브라우저에서 축소됩니다. 기본 모델은 텍스트 전용이라 이미지가 첨부되면 무료 비전 모델(google/gemma-4-31b-it:free 등)로 자동 전환되고, 답변 아래에 실제 사용한 모델이 표시됩니다. 파일 자체는 서버에 저장되지 않고, 관리자 로그에는 첨부 종류와 파일 이름만 기록됩니다.
+입력창의 + 버튼으로 사진/이미지, 카메라 촬영, 문서(txt·md·csv·json·pdf·docx)를 첨부할 수 있습니다. 한 번에 4개까지, 문서는 10MB까지이며 이미지는 전송 전에 브라우저에서 축소됩니다. 기본 모델(Gemini)이 이미지를 볼 수 있어 먼저 시도하고, 실패하면 무료 비전 모델(google/gemma-4-31b-it:free 등)로 자동 전환되고, 답변 아래에 실제 사용한 모델이 표시됩니다. 파일 자체는 서버에 저장되지 않고, 관리자 로그에는 첨부 종류와 파일 이름만 기록됩니다.
 
-`GEMINI_API_KEY`를 등록하면 `gemini/gemini-3.5-flash-lite`가 모델 선택 목록에 나타납니다. 직접 고르거나 이미지가 첨부됐을 때 먼저 시도하고, 실패하면 무료 OpenRouter 모델로 자동 전환됩니다. 무료 티어에서는 입력 내용이 Google 제품 개선에 사용될 수 있습니다.
+`GEMINI_API_KEY`를 등록하면 `gemini/gemini-3.5-flash-lite`가 기본 모델이 됩니다. 실패하면 Groq → Cloudflare → OpenRouter 무료 순으로 자동 전환됩니다. 관리자 페이지에서 기본 모델을 다시 저장하면 그 선택이 우선합니다. 무료 티어에서는 입력 내용이 Google 제품 개선에 사용될 수 있습니다.
 
 Cloudflare 값 두 개를 등록하면 이미지 생성·편집도 함께 켜집니다. + 메뉴의 "이미지 만들기"나 "고양이 그려줘" 같은 요청으로 FLUX.1 schnell 이미지를 만들고, 첨부·생성한 이미지는 FLUX.2 klein 4B로 스타일 변환·배경 교체 같은 편집을 할 수 있습니다. 하루 10,000 Neurons 무료 한도를 채팅 모델과 공유하며, 방문자별 분당 5회로 제한됩니다. 키가 없으면 설정 안내만 표시됩니다.
 

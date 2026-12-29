@@ -55,6 +55,9 @@ type Conversation = {
 
 const STORAGE_KEY = "aig7-conversations-v1";
 const MODEL_KEY = "aig7-model";
+// 기본 모델을 Gemini로 바꾼 뒤 한 번만 옛 기본값(GLM) 선택을 새 기본값으로 옮긴다.
+const MODEL_DEFAULT_V2_KEY = "aig7-model-default-v2";
+const OLD_DEFAULT_MODEL = "z-ai/glm-5.3:free";
 const AUTOREAD_KEY = "aig7-autoread";
 const NEW_TITLE = "새 대화";
 const MAX_CONVERSATIONS = 30;
@@ -878,6 +881,20 @@ export default function Home() {
         }
           setImageConfigured(Boolean(data.imageConfigured));
         setModels(data.models);
+        // 옛 기본값(GLM)이 저장돼 있으면 한 번만 새 기본값(Gemini)으로 옮긴다.
+        // 그 뒤에 사용자가 직접 GLM을 다시 고르면 그 선택을 존중한다.
+        try {
+          if (
+            saved === OLD_DEFAULT_MODEL &&
+            data.models[0] &&
+            data.models[0] !== OLD_DEFAULT_MODEL &&
+            !localStorage.getItem(MODEL_DEFAULT_V2_KEY)
+          ) {
+            saved = data.models[0];
+            localStorage.setItem(MODEL_KEY, saved);
+          }
+          localStorage.setItem(MODEL_DEFAULT_V2_KEY, "1");
+        } catch {}
         setModel(
           saved && data.models.includes(saved) ? saved : data.models[0],
         );

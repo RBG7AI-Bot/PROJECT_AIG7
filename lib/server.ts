@@ -255,7 +255,7 @@ const DEFAULT_MODELS = [
 ];
 
 // Ollama 클라우드 모델. OLLAMA_API_KEY가 등록돼 있을 때만 선택 목록에 나타난다.
-// 목록에서는 "ollama/<모델>" 형태로 구분하고, 기본값은 무료 OpenRouter 모델로 둬서
+// 목록에서는 "ollama/<모델>" 형태로 구분하고, 기본값은 무료 Gemini 모델로 둬서
 // 사용자가 직접 고를 때만 유료일 수 있는 Ollama 클라우드를 호출한다.
 export const OLLAMA_PREFIX = "ollama/";
 const DEFAULT_OLLAMA_MODEL = "glm-5.3-flash";
@@ -312,6 +312,9 @@ export function geminiModel(): string {
 }
 
 // 화면에서 고를 수 있는 모델. 첫 번째가 기본값이며, 이 목록 밖의 모델은 호출하지 않는다.
+// 기본값은 무료 한도가 넉넉한 Gemini(키가 있을 때)이고, 그다음 Groq,
+// OpenRouter 무료 모델 순이다. OpenRouter 무료 모델은 하루 한도가 작아 뒤로 둔다.
+// 유료일 수 있는 Ollama 클라우드는 맨 뒤에 둬 직접 고를 때만 호출된다.
 // 관리자 페이지에서 저장한 기본 모델(defaultOverride)이 목록에 있으면 맨 앞으로 올린다.
 export function allowedModels(defaultOverride?: string): string[] {
   const listed = (process.env.OPENROUTER_MODELS ?? "")
@@ -320,13 +323,15 @@ export function allowedModels(defaultOverride?: string): string[] {
     .filter(Boolean);
   const primary = process.env.OPENROUTER_MODEL?.trim();
   const rest = listed.length > 0 ? listed : DEFAULT_MODELS;
-  const models = [...new Set(primary ? [primary, ...rest] : rest)];
-  if (ollamaApiKey()) models.push(`${OLLAMA_PREFIX}${ollamaModel()}`);
+  const openRouterModels = [...new Set(primary ? [primary, ...rest] : rest)];
+  const models: string[] = [];
+  if (geminiApiKey()) models.push(`${GEMINI_PREFIX}${geminiModel()}`);
   if (groqApiKey()) models.push(`${GROQ_PREFIX}${groqModel()}`);
+  models.push(...openRouterModels);
   if (cloudflareAccountId() && cloudflareApiToken()) {
     models.push(`${CLOUDFLARE_PREFIX}${cloudflareModel()}`);
   }
-  if (geminiApiKey()) models.push(`${GEMINI_PREFIX}${geminiModel()}`);
+  if (ollamaApiKey()) models.push(`${OLLAMA_PREFIX}${ollamaModel()}`);
   if (defaultOverride && models.includes(defaultOverride)) {
     return [defaultOverride, ...models.filter((m) => m !== defaultOverride)];
   }

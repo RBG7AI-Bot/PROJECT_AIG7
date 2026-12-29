@@ -72,8 +72,8 @@ const MAX_DOC_CHARS = 32_000;
 const MAX_TOTAL_DOC_CHARS = 70_000;
 const IMAGE_DATA_URL_RE =
   /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/;
-// 이미지를 볼 수 있는 무료 모델. 기본 모델(z-ai/glm-5.3:free)은 텍스트 전용이라
-// 이미지가 첨부되면 이 목록으로만 보낸다. (OpenRouter 모델 목록에서 확인)
+// 이미지를 볼 수 있는 OpenRouter 무료 모델. 기본 모델(Gemini)이 이미지를 볼 수 있어
+// 먼저 시도하고, 실패하면 이 목록으로 넘어간다. (OpenRouter 모델 목록에서 확인)
 const VISION_MODELS = [
   "google/gemma-4-31b-it:free",
   "google/gemma-4-26b-a4b-it:free",
@@ -362,9 +362,8 @@ export async function POST(request: Request) {
     .filter(Boolean)
     .join("\n\n");
 
-  // 고른 모델이 실패하면 무료 라우터, 그다음 목록의 다른 모델로 넘어간다.
-  // "ollama/<모델>", "groq/<모델>", "cloudflare/<모델>"을 고른 경우에만 해당
-  // 제공자를 먼저 시도하고, 실패하면 기존 OpenRouter 경로로 조용히 넘어간다.
+  // 기본 모델은 Gemini다. 고른 모델이 실패하면 Gemini → Groq → Cloudflare →
+  // OpenRouter 무료 순으로 조용히 넘어간다.
   const models = allowedModels(settings.defaultModel);
   const EXTERNAL_PREFIXES = [OLLAMA_PREFIX, GROQ_PREFIX, CLOUDFLARE_PREFIX, GEMINI_PREFIX];
   const isExternal = (m: string) =>
@@ -405,38 +404,47 @@ export async function POST(request: Request) {
       { status: 502 },
     );
   }
+  // 시도 순서: 고른 모델 → Gemini → Groq → Cloudflare → OpenRouter 무료.
+  // 기본 모델이 Gemini라 평소에는 Gemini가 먼저고, 실패하면 Groq,
+  // 그다음 하루 한도가 작은 OpenRouter 무료 모델로 넘어간다.
+  const addAttempt = (provider: Attempt["provider"], model: string) => {
+    if (!attempts.some((a) => a.provider === provider && a.model === model)) {
+      attempts.push({ provider, model });
+    }
+  };
+  const listedModel = (prefix: string) =>
+    models.find((m) => m.startsWith(prefix))?.slice(prefix.length);
   if (selected.startsWith(GEMINI_PREFIX) && geminiKey) {
     // Gemini는 이미지 입력도 되므로 첨부가 있어도 먼저 시도한다.
-    attempts.push({
-      provider: "gemini",
-      model: selected.slice(GEMINI_PREFIX.length),
-    });
+    addAttempt("gemini", selected.slice(GEMINI_PREFIX.length));
   } else if (hasImages && geminiKey) {
     // 이미지가 있으면 품질 좋은 Gemini를 무료 비전 모델보다 먼저 시도한다.
-    const gemini = models.find((m) => m.startsWith(GEMINI_PREFIX));
-    if (gemini) {
-      attempts.push({
-        provider: "gemini",
-        model: gemini.slice(GEMINI_PREFIX.length),
-      });
-    }
+    const gemini = listedModel(GEMINI_PREFIX);
+    if (gemini) addAttempt("gemini", gemini);
   }
   if (!hasImages) {
     if (selected.startsWith(OLLAMA_PREFIX) && ollamaKey) {
-      attempts.push({
-        provider: "ollama",
-        model: selected.slice(OLLAMA_PREFIX.length),
-      });
+      addAttempt("ollama", selected.slice(OLLAMA_PREFIX.length));
     } else if (selected.startsWith(GROQ_PREFIX) && groqKey) {
-      attempts.push({
-        provider: "groq",
-        model: selected.slice(GROQ_PREFIX.length),
-      });
+      addAttempt("groq", selected.slice(GROQ_PREFIX.length));
     } else if (selected.startsWith(CLOUDFLARE_PREFIX) && hasCloudflare) {
-      attempts.push({
-        provider: "cloudflare",
-        model: selected.slice(CLOUDFLARE_PREFIX.length),
-      });
+      addAttempt("cloudflare", selected.slice(CLOUDFLARE_PREFIX.length));
+    } else if (apiKey && !isExternal(selected)) {
+      // OpenRouter 모델을 직접 골랐으면 그 모델을 먼저 시도한다.
+      addAttempt("openrouter", selected);
+    }
+    // 폴백: Gemini → Groq → Cloudflare (이미 시도한 제공자는 건너뛴다).
+    if (geminiKey) {
+      const gemini = listedModel(GEMINI_PREFIX);
+      if (gemini) addAttempt("gemini", gemini);
+    }
+    if (groqKey) {
+      const groq = listedModel(GROQ_PREFIX);
+      if (groq) addAttempt("groq", groq);
+    }
+    if (hasCloudflare) {
+      const cloudflare = listedModel(CLOUDFLARE_PREFIX);
+      if (cloudflare) addAttempt("cloudflare", cloudflare);
     }
   }
   if (apiKey) {
@@ -457,7 +465,7 @@ export async function POST(request: Request) {
           ]),
         ];
     for (const model of candidates) {
-      attempts.push({ provider: "openrouter", model });
+      addAttempt("openrouter", model);
     }
   }
 

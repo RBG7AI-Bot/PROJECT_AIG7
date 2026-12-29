@@ -272,7 +272,13 @@ export async function getSettings(): Promise<Partial<AdminSettings>> {
       }
     }
     return {
-      defaultModel: out.defaultModel || undefined,
+      // 기본 모델을 Gemini로 바꾼 뒤(2026-12-29) 저장된 설정만 존중한다.
+      // 그 전에 저장된 기본 모델 값은 옛 기본값(GLM)으로 되돌리지 않도록 무시하고,
+      // 관리자 페이지에서 다시 저장하면 그 선택이 적용된다.
+      defaultModel:
+        out.defaultModelVersion === "2"
+          ? out.defaultModel || undefined
+          : undefined,
       systemPrompt: out.systemPrompt || undefined,
       greeting: out.greeting || undefined,
     };
@@ -288,6 +294,8 @@ export async function saveSettings(settings: AdminSettings) {
       SETTINGS_KEY,
       "defaultModel",
       settings.defaultModel,
+      "defaultModelVersion",
+      "2",
       "systemPrompt",
       settings.systemPrompt,
       "greeting",
