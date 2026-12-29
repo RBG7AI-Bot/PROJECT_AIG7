@@ -146,6 +146,12 @@ const MODELS_KEY = "aig7:stats:models";
 const SENTIMENT_KEY = "aig7:stats:sentiment";
 const FEEDBACK_KEY = "aig7:feedback";
 const SETTINGS_KEY = "aig7:settings";
+const VISIT_DAYS_KEY = "aig7:visits:days";
+const VISIT_DEVICE_KEY = "aig7:visits:device";
+const VISIT_BROWSER_KEY = "aig7:visits:browser";
+const VISIT_COUNTRY_KEY = "aig7:visits:country";
+const VISIT_HOURS_KEY = "aig7:visits:hours";
+const visitUniqueKey = (day: string) => `aig7:visits:uniques:${day}`;
 const MAX_LOGS = 1000;
 
 export type ChatLog = {
@@ -245,6 +251,69 @@ export async function logImageEvent(entry: {
   }
 }
 
+function kstHour(date = new Date()): number {
+  return Number(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Seoul",
+      hour: "2-digit",
+      hour12: false,
+    }).format(date),
+  ) % 24;
+}
+
+function deviceOf(ua: string): string {
+  if (/iPad|Tablet/i.test(ua)) return "태블릿";
+  if (/Mobi|Android|iPhone/i.test(ua)) return "모바일";
+  return "데스크톱";
+}
+
+function browserOf(ua: string): string {
+  if (/Edg\//i.test(ua)) return "Edge";
+  if (/SamsungBrowser/i.test(ua)) return "삼성 인터넷";
+  if (/Firefox\//i.test(ua)) return "Firefox";
+  if (/Chrome\//i.test(ua)) return "Chrome";
+  if (/Safari\//i.test(ua)) return "Safari";
+  return "기타";
+}
+
+// 익명 방문 1건을 기록한다. IP는 저장하지 않고, 브라우저가 만든 무작위 ID를
+// 해시해 날짜별 집합에 넣어 순방문자를 센다.
+export async function recordVisit(entry: {
+  visitorId: unknown;
+  userAgent: string;
+  country: string | null;
+}) {
+  if (!hasRedis) return;
+  if (
+    typeof entry.visitorId !== "string" ||
+    !/^[A-Za-z0-9-]{8,64}$/.test(entry.visitorId)
+  ) {
+    return;
+  }
+  const day = kstDate();
+  const hashed = createHash("sha256")
+    .update(`aig7-visitor:${entry.visitorId}`)
+    .digest("hex")
+    .slice(0, 32);
+  const country =
+    entry.country && /^[A-Z]{2}$/.test(entry.country)
+      ? entry.country
+      : "알 수 없음";
+  try {
+    await redis([
+      ["HINCRBY", VISIT_DAYS_KEY, day, 1],
+      ["SADD", visitUniqueKey(day), hashed],
+      ["EXPIRE", visitUniqueKey(day), 60 * 60 * 24 * 40],
+      ["HINCRBY", VISIT_DEVICE_KEY, deviceOf(entry.userAgent), 1],
+      ["HINCRBY", VISIT_BROWSER_KEY, browserOf(entry.userAgent), 1],
+      ["HINCRBY", VISIT_COUNTRY_KEY, country, 1],
+      ["HINCRBY", VISIT_HOURS_KEY, String(kstHour()), 1],
+    ]);
+  } catch (err) {
+    console.error("방문 통계 저장 실패", err);
+  }
+}
+
 function hashToRecord(value: unknown): Record<string, number> {
   const out: Record<string, number> = {};
   if (Array.isArray(value)) {
@@ -304,6 +373,19 @@ export async function saveSettings(settings: AdminSettings) {
   ]);
 }
 
+function emptyVisitors() {
+  return {
+    todayVisits: 0,
+    todayUniques: 0,
+    days: {} as Record<string, number>,
+    uniques: {} as Record<string, number>,
+    device: {} as Record<string, number>,
+    browser: {} as Record<string, number>,
+    country: {} as Record<string, number>,
+    hours: {} as Record<string, number>,
+  };
+}
+
 export async function getAdminData() {
   if (!hasRedis) {
     return {
@@ -314,16 +396,45 @@ export async function getAdminData() {
       sentiment: {} as Record<string, number>,
       feedback: {} as Record<string, number>,
       logs: [] as ChatLog[],
+      visitors: emptyVisitors(),
     };
   }
-  const [stats, days, models, sentiment, feedback, rawLogs] = await redis([
+  const today = kstDate();
+  const last14 = Array.from({ length: 14 }, (_, i) =>
+    kstDate(new Date(Date.now() - (13 - i) * 24 * 60 * 60 * 1000)),
+  );
+  const [
+    stats,
+    days,
+    models,
+    sentiment,
+    feedback,
+    rawLogs,
+    visitDays,
+    visitDevice,
+    visitBrowser,
+    visitCountry,
+    visitHours,
+    ...uniqueCounts
+  ] = await redis([
     ["HGETALL", STATS_KEY],
     ["HGETALL", DAYS_KEY],
     ["HGETALL", MODELS_KEY],
     ["HGETALL", SENTIMENT_KEY],
     ["HGETALL", FEEDBACK_KEY],
     ["LRANGE", LOGS_KEY, 0, 199],
+    ["HGETALL", VISIT_DAYS_KEY],
+    ["HGETALL", VISIT_DEVICE_KEY],
+    ["HGETALL", VISIT_BROWSER_KEY],
+    ["HGETALL", VISIT_COUNTRY_KEY],
+    ["HGETALL", VISIT_HOURS_KEY],
+    ...last14.map((day) => ["SCARD", visitUniqueKey(day)]),
   ]);
+  const visitDayRecord = hashToRecord(visitDays);
+  const uniques: Record<string, number> = {};
+  last14.forEach((day, i) => {
+    uniques[day] = Number(uniqueCounts[i] ?? 0) || 0;
+  });
   const statsRecord = hashToRecord(stats);
   const logs: ChatLog[] = (Array.isArray(rawLogs) ? rawLogs : [])
     .map((raw) => {
@@ -348,6 +459,16 @@ export async function getAdminData() {
     sentiment: hashToRecord(sentiment),
     feedback: hashToRecord(feedback),
     logs,
+    visitors: {
+      todayVisits: visitDayRecord[today] ?? 0,
+      todayUniques: uniques[today] ?? 0,
+      days: visitDayRecord,
+      uniques,
+      device: hashToRecord(visitDevice),
+      browser: hashToRecord(visitBrowser),
+      country: hashToRecord(visitCountry),
+      hours: hashToRecord(visitHours),
+    },
   };
 }
 

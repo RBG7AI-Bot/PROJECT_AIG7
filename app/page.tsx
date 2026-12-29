@@ -825,6 +825,36 @@ export default function Home() {
     input.includes("\n") ||
     input.length > 60;
 
+  // 익명 방문 통계: 무작위 ID만 보내고, 한 세션에 한 번만 센다.
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem("aig7-visit-counted")) return;
+      sessionStorage.setItem("aig7-visit-counted", "1");
+      let id = localStorage.getItem("aig7-visitor-id");
+      if (!id) {
+        id =
+          typeof crypto !== "undefined" && "randomUUID" in crypto
+            ? crypto.randomUUID()
+            : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        localStorage.setItem("aig7-visitor-id", id);
+      }
+      const payload = JSON.stringify({ id });
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon(
+          "/api/visit",
+          new Blob([payload], { type: "application/json" }),
+        );
+      } else {
+        void fetch("/api/visit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: payload,
+          keepalive: true,
+        }).catch(() => {});
+      }
+    } catch {}
+  }, []);
+
   // localStorage는 브라우저에만 있으므로 첫 렌더 이후에 읽는다.
   useEffect(() => {
     const state = loadState();
@@ -1633,8 +1663,8 @@ export default function Home() {
           </button>
         </div>
         <p className="sidebar-note">
-          대화 목록은 이 브라우저에 저장되며, 서비스 운영을 위해 대화 내용이
-          서버에 기록될 수 있습니다.
+          대화 목록은 이 브라우저에 저장되며, 서비스 운영을 위해 대화 내용과
+          익명 방문 통계가 서버에 기록될 수 있습니다.
         </p>
       </aside>
 
@@ -2307,7 +2337,7 @@ export default function Home() {
 
         <footer className="chat-footer">
           AI 답변은 부정확할 수 있습니다. 중요한 내용은 꼭 확인하세요. 서비스
-          운영을 위해 대화 내용이 기록될 수 있습니다.
+          운영을 위해 대화 내용과 익명 방문 통계가 기록될 수 있습니다.
         </footer>
       </main>
     </div>

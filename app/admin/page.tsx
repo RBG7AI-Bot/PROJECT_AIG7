@@ -31,6 +31,16 @@ type AdminData = {
   sentiment?: Record<string, number>;
   feedback?: Record<string, number>;
   logs?: ChatLog[];
+  visitors?: {
+    todayVisits: number;
+    todayUniques: number;
+    days: Record<string, number>;
+    uniques: Record<string, number>;
+    device: Record<string, number>;
+    browser: Record<string, number>;
+    country: Record<string, number>;
+    hours: Record<string, number>;
+  };
   settings?: {
     defaultModel?: string;
     systemPrompt?: string;
@@ -173,6 +183,19 @@ export default function AdminPage() {
   }, [data]);
   const maxDay = Math.max(1, ...dayEntries.map(([, n]) => n));
   const modelList = data?.models ?? [];
+  const visitors = data?.visitors;
+  const visitDayEntries = useMemo(() => {
+    const days = visitors?.days ?? {};
+    return Object.entries(days)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-14);
+  }, [visitors]);
+  const maxVisitDay = Math.max(1, ...visitDayEntries.map(([, n]) => n));
+  const hourEntries = Array.from({ length: 24 }, (_, h) => [
+    h,
+    visitors?.hours?.[String(h)] ?? 0,
+  ] as const);
+  const maxHour = Math.max(1, ...hourEntries.map(([, n]) => n));
   const statsModels = data?.statsModels ?? {};
 
   if (state === "loading") {
@@ -318,6 +341,82 @@ export default function AdminPage() {
                   .join(" · ")}
           </strong>
         </div>
+      </section>
+
+      <section className="admin-card">
+        <h2>접속자 통계</h2>
+        <p className="admin-muted">
+          익명 통계예요. IP는 저장하지 않고, 브라우저의 무작위 ID를 해시해
+          순방문자를 세요.
+        </p>
+        <div className="admin-grid">
+          <div className="admin-stat">
+            <span>오늘 방문</span>
+            <strong>{(visitors?.todayVisits ?? 0).toLocaleString()}회</strong>
+          </div>
+          <div className="admin-stat">
+            <span>오늘 순방문자</span>
+            <strong>{(visitors?.todayUniques ?? 0).toLocaleString()}명</strong>
+          </div>
+        </div>
+        <h3>날짜별 방문 (최근 14일)</h3>
+        {visitDayEntries.length === 0 ? (
+          <p className="admin-muted">아직 기록이 없어요. 챗봇에 접속하면 쌓여요.</p>
+        ) : (
+          <ul className="admin-bars">
+            {visitDayEntries.map(([day, n]) => (
+              <li key={day}>
+                <span className="admin-bar-day">{day.slice(5)}</span>
+                <span
+                  className="admin-bar"
+                  style={{ width: `${Math.max(4, (n / maxVisitDay) * 100)}%` }}
+                />
+                <span>
+                  {n}회 · 순방문 {visitors?.uniques?.[day] ?? 0}명
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <h3>시간대별 방문 (한국 시간, 누적)</h3>
+        <ul className="admin-bars">
+          {hourEntries
+            .filter(([, n]) => n > 0)
+            .map(([hour, n]) => (
+              <li key={hour}>
+                <span className="admin-bar-day">{hour}시</span>
+                <span
+                  className="admin-bar"
+                  style={{ width: `${Math.max(4, (n / maxHour) * 100)}%` }}
+                />
+                <span>{n}회</span>
+              </li>
+            ))}
+        </ul>
+        {(
+          [
+            ["기기", visitors?.device],
+            ["브라우저", visitors?.browser],
+            ["국가", visitors?.country],
+          ] as const
+        ).map(([title, record]) => (
+          <div key={title}>
+            <h3>{title} (누적)</h3>
+            {!record || Object.keys(record).length === 0 ? (
+              <p className="admin-muted">아직 기록이 없어요.</p>
+            ) : (
+              <ul className="admin-list">
+                {Object.entries(record)
+                  .sort(([, a], [, b]) => b - a)
+                  .map(([name, n]) => (
+                    <li key={name}>
+                      {name} — {n.toLocaleString()}회
+                    </li>
+                  ))}
+              </ul>
+            )}
+          </div>
+        ))}
       </section>
 
       <section className="admin-card">
