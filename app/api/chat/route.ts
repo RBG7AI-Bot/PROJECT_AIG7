@@ -70,7 +70,9 @@ const IMAGE_DATA_URL_RE =
 const VISION_MODELS = [
   "google/gemma-4-31b-it:free",
   "google/gemma-4-26b-a4b-it:free",
+  "particle-ai/particle-1:free",
   "nvidia/nemotron-3.5-super-vl:free",
+  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
   "openrouter/free",
 ];
 const VISION_CAPABLE = new Set([
@@ -78,7 +80,7 @@ const VISION_CAPABLE = new Set([
   "particle-ai/particle-1:free",
   "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
 ]);
-const ATTEMPT_TIMEOUT_MS = 20_000;
+const ATTEMPT_TIMEOUT_MS = 30_000;
 
 function textStreamResponse(
   stream: ReadableStream<Uint8Array>,
@@ -404,13 +406,19 @@ export async function POST(request: Request) {
     }
   }
 
-  let upstream: Response | undefined;
+  // 모델을 차례로 시도한다. 응답 헤더만으로 성공을 판단하지 않고, 첫 답변
+  // 조각이 실제로 도착할 때까지 확인한다. 무료 모델은 스트림 안에서 오류를
+  // 보내는 경우가 있어, 그때는 다음 모델로 넘어간다.
   let usedModel = selected;
   let status = 0;
-  for (const attempt of attempts.slice(0, hasImages ? 4 : MAX_ATTEMPTS)) {
-    // 대기 시간 제한은 응답 헤더를 받을 때까지만 적용한다.
+  const encoder = new TextEncoder();
+
+  for (const attempt of attempts.slice(0, hasImages ? 6 : MAX_ATTEMPTS)) {
+    if (request.signal.aborted) break;
+    // 대기 시간 제한은 첫 답변 조각을 받을 때까지 적용한다.
     const timeout = new AbortController();
     const timer = setTimeout(() => timeout.abort(), ATTEMPT_TIMEOUT_MS);
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     try {
       const res = await fetch(
         attempt.provider === "ollama"
@@ -437,124 +445,165 @@ export async function POST(request: Request) {
         },
       );
       status = res.status;
-      if (res.ok && res.body) {
-        upstream = res;
-        usedModel =
-          attempt.provider === "ollama"
-            ? `${OLLAMA_PREFIX}${attempt.model}`
-            : attempt.model;
-        break;
+      if (!res.ok || !res.body) {
+        console.warn(
+          "모델 호출 실패",
+          attempt.provider,
+          attempt.model,
+          res.status,
+        );
+        // OpenRouter 키 문제는 다른 모델로 바꿔도 같으므로 멈춘다.
+        // Ollama 키 문제는 OpenRouter 폴백으로 넘어가야 하므로 멈추지 않는다.
+        if (
+          attempt.provider === "openrouter" &&
+          (res.status === 401 || res.status === 403)
+        ) {
+          break;
+        }
+        continue;
       }
-      console.warn("모델 호출 실패", attempt.provider, attempt.model, res.status);
-      // OpenRouter 키 문제는 다른 모델로 바꿔도 같으므로 멈춘다.
-      // Ollama 키 문제는 OpenRouter 폴백으로 넘어가야 하므로 멈추지 않는다.
-      if (
-        attempt.provider === "openrouter" &&
-        (res.status === 401 || res.status === 403)
-      ) {
-        break;
+
+      reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let fullReply = "";
+      let upstreamError = false;
+      let streamDone = false;
+
+      // 첫 조각이 나올 때까지 읽어 둔다.
+      while (!fullReply && !upstreamError && !streamDone) {
+        const { done, value } = await reader.read();
+        if (done) {
+          streamDone = true;
+          buffer += decoder.decode();
+          const { delta, error } = parseLine(buffer.trim());
+          if (error) upstreamError = true;
+          if (delta) fullReply += delta;
+          break;
+        }
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+          const { delta, error } = parseLine(line.trim());
+          if (error) upstreamError = true;
+          if (delta) fullReply += delta;
+        }
       }
+      clearTimeout(timer);
+
+      if (upstreamError || !fullReply) {
+        console.warn(
+          "모델 스트림 오류",
+          attempt.provider,
+          attempt.model,
+          upstreamError ? "error" : "empty",
+        );
+        await reader.cancel().catch(() => {});
+        continue;
+      }
+
+      usedModel =
+        attempt.provider === "ollama"
+          ? `${OLLAMA_PREFIX}${attempt.model}`
+          : attempt.model;
+      const activeReader = reader;
+      const firstChunk = fullReply;
+      let restBuffer = buffer;
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          let reply = firstChunk;
+          let errored = false;
+          const emit = (line: string) => {
+            const { delta, error } = parseLine(line.trim());
+            if (error) errored = true;
+            if (delta) {
+              reply += delta;
+              controller.enqueue(encoder.encode(delta));
+            }
+          };
+          try {
+            controller.enqueue(encoder.encode(firstChunk));
+            if (!streamDone) {
+              while (true) {
+                const { done, value } = await activeReader.read();
+                if (done) break;
+                restBuffer += decoder.decode(value, { stream: true });
+                const lines = restBuffer.split("\n");
+                restBuffer = lines.pop() ?? "";
+                lines.forEach(emit);
+              }
+              emit(restBuffer + decoder.decode());
+            }
+            if (errored) throw new Error("upstream stream error");
+            controller.close();
+            after(() =>
+              logChat({
+                user: latestUserMessage?.content ?? "",
+                reply,
+                selectedModel: selected,
+                usedModel,
+                sentiment: sentimentLabel,
+                fallback: usedModel !== selected,
+                error: false,
+                attachments: attachmentMeta,
+              }),
+            );
+          } catch (err) {
+            after(() =>
+              logChat({
+                user: latestUserMessage?.content ?? "",
+                reply,
+                selectedModel: selected,
+                usedModel,
+                sentiment: sentimentLabel,
+                fallback: usedModel !== selected,
+                error: true,
+                attachments: attachmentMeta,
+              }),
+            );
+            try {
+              controller.error(err);
+            } catch {
+              // 이미 취소된 스트림이면 처리할 것이 없다.
+            }
+          }
+        },
+        cancel(reason) {
+          return activeReader.cancel(reason).catch(() => {});
+        },
+      });
+      return textStreamResponse(stream, usedModel);
     } catch {
       console.warn("모델 연결 실패", attempt.provider, attempt.model);
+      await reader?.cancel().catch(() => {});
     } finally {
       clearTimeout(timer);
     }
-    if (request.signal.aborted) break;
   }
 
-  if (!upstream?.body) {
-    after(() =>
-      logChat({
-        user: latestUserMessage?.content ?? "",
-        reply: "",
-        selectedModel: selected,
-        usedModel: selected,
-        sentiment: sentimentLabel,
-        fallback: false,
-        error: true,
-        attachments: attachmentMeta,
-      }),
-    );
-    // 업스트림 오류 본문은 키 등 민감 정보가 섞일 수 있어 그대로 노출하지 않는다.
-    return NextResponse.json(
-      {
-        error:
-          status === 401 || status === 403
-            ? "API 키가 올바르지 않은 것 같아요. Vercel 환경 변수(OPENROUTER_API_KEY, OLLAMA_API_KEY)를 확인해주세요."
+  after(() =>
+    logChat({
+      user: latestUserMessage?.content ?? "",
+      reply: "",
+      selectedModel: selected,
+      usedModel: selected,
+      sentiment: sentimentLabel,
+      fallback: false,
+      error: true,
+      attachments: attachmentMeta,
+    }),
+  );
+  // 업스트림 오류 본문은 키 등 민감 정보가 섞일 수 있어 그대로 노출하지 않는다.
+  return NextResponse.json(
+    {
+      error:
+        status === 401 || status === 403
+          ? "API 키가 올바르지 않은 것 같아요. Vercel 환경 변수(OPENROUTER_API_KEY, OLLAMA_API_KEY)를 확인해주세요."
+          : hasImages
+            ? "지금은 이미지를 분석할 수 있는 무료 모델이 모두 바빠요. 잠시 후 다시 시도해주세요."
             : "AI 서비스에서 오류가 발생했어요. 잠시 후 다시 시도해주세요.",
-      },
-      { status: 502 },
-    );
-  }
-
-  const reader = upstream.body.getReader();
-  const decoder = new TextDecoder();
-  const encoder = new TextEncoder();
-  let buffer = "";
-
-  let fullReply = "";
-  const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      let upstreamError = false;
-      const emit = (line: string) => {
-        const { delta, error } = parseLine(line.trim());
-        if (error) upstreamError = true;
-        if (delta) {
-          fullReply += delta;
-          controller.enqueue(encoder.encode(delta));
-        }
-      };
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split("\n");
-          buffer = lines.pop() ?? "";
-          lines.forEach(emit);
-        }
-        emit(buffer + decoder.decode());
-        // OpenRouter는 생성 중 오류를 스트림 안의 error 항목으로 보낸다.
-        if (upstreamError) throw new Error("upstream stream error");
-        controller.close();
-        // 관리자 통계·로그용 기록. 저장소가 없으면 logChat이 조용히 건너뛴다.
-        after(() =>
-          logChat({
-            user: latestUserMessage?.content ?? "",
-            reply: fullReply,
-            selectedModel: selected,
-            usedModel,
-            sentiment: sentimentLabel,
-            fallback: usedModel !== selected,
-            error: false,
-            attachments: attachmentMeta,
-          }),
-        );
-      } catch (err) {
-        after(() =>
-          logChat({
-            user: latestUserMessage?.content ?? "",
-            reply: fullReply,
-            selectedModel: selected,
-            usedModel,
-            sentiment: sentimentLabel,
-            fallback: usedModel !== selected,
-            error: true,
-            attachments: attachmentMeta,
-          }),
-        );
-        // 중간에 끊기면 클라이언트가 오류로 알 수 있게 스트림을 실패 처리한다.
-        try {
-          controller.error(err);
-        } catch {
-          // 이미 취소된 스트림이면 처리할 것이 없다.
-        }
-      }
     },
-    cancel(reason) {
-      return reader.cancel(reason).catch(() => {});
-    },
-  });
-
-  return textStreamResponse(stream, usedModel);
+    { status: 502 },
+  );
 }
