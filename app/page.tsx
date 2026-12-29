@@ -244,8 +244,6 @@ const MASCOT_IDLE_VARIANTS: MascotMood[] = [
   "idle", "idle", "idle", "idle", "curious", "happy", "sleepy", "wink",
 ];
 
-// v2: 기본 위치가 상단 중앙으로 바뀌어 예전 우하단 저장 위치는 무시한다.
-const MASCOT_POS_KEY = "aig7-mascot-pos-v2";
 const MASCOT_HIDDEN_KEY = "aig7-mascot-hidden";
 
 function MascotFace({ mood }: { mood: MascotMood }) {
@@ -410,7 +408,17 @@ function MascotFace({ mood }: { mood: MascotMood }) {
   );
 }
 
-function FloatingMascot({ mood }: { mood: MascotMood }) {
+function FloatingMascot({
+  mood,
+  status,
+  hidden,
+  onToggleHidden,
+}: {
+  mood: MascotMood;
+  status: string;
+  hidden: boolean;
+  onToggleHidden: (next: boolean) => void;
+}) {
   const [phrase, setPhrase] = useState("");
   const [jumpKey, setJumpKey] = useState(0);
   const [bigJump, setBigJump] = useState(false);
@@ -450,83 +458,17 @@ function FloatingMascot({ mood }: { mood: MascotMood }) {
       : mood === "idle"
         ? idleVariant
         : mood);
-  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
-  const [hidden, setHidden] = useState(false);
-  const dragRef = useRef<{
-    startX: number;
-    startY: number;
-    originX: number;
-    originY: number;
-    moved: boolean;
-  } | null>(null);
-  const wrapRef = useRef<HTMLDivElement>(null);
   const phraseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(MASCOT_POS_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as { x: number; y: number };
-        if (Number.isFinite(parsed.x) && Number.isFinite(parsed.y)) {
-          setPos({
-            x: Math.min(Math.max(4, parsed.x), window.innerWidth - 72),
-            y: Math.min(Math.max(4, parsed.y), window.innerHeight - 72),
-          });
-        }
-      }
-      setHidden(localStorage.getItem(MASCOT_HIDDEN_KEY) === "1");
-    } catch {}
-    return () => {
+  useEffect(
+    () => () => {
       if (phraseTimerRef.current) clearTimeout(phraseTimerRef.current);
       if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
-    };
-  }, []);
+    },
+    [],
+  );
 
-  function clamp(x: number, y: number) {
-    return {
-      x: Math.min(Math.max(4, x), window.innerWidth - 72),
-      y: Math.min(Math.max(4, y), window.innerHeight - 72),
-    };
-  }
-
-  function onPointerDown(e: React.PointerEvent<HTMLButtonElement>) {
-    const rect = wrapRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    dragRef.current = {
-      startX: e.clientX,
-      startY: e.clientY,
-      originX: rect.left,
-      originY: rect.top,
-      moved: false,
-    };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  }
-
-  function onPointerMove(e: React.PointerEvent<HTMLButtonElement>) {
-    const drag = dragRef.current;
-    if (!drag) return;
-    const dx = e.clientX - drag.startX;
-    const dy = e.clientY - drag.startY;
-    if (!drag.moved && Math.hypot(dx, dy) < 7) return;
-    drag.moved = true;
-    setPos(clamp(drag.originX + dx, drag.originY + dy));
-  }
-
-  function onPointerUp() {
-    const drag = dragRef.current;
-    dragRef.current = null;
-    if (!drag) return;
-    if (drag.moved) {
-      setPos((current) => {
-        if (current) {
-          try {
-            localStorage.setItem(MASCOT_POS_KEY, JSON.stringify(current));
-          } catch {}
-        }
-        return current;
-      });
-      return;
-    }
+  function onTap() {
     // 짧게 누르면 랜덤 표정으로 점프하면서 한마디 한다.
     // 빠르게 두 번 누르면 크게 점프한다.
     const now = Date.now();
@@ -545,12 +487,7 @@ function FloatingMascot({ mood }: { mood: MascotMood }) {
     tapTimerRef.current = setTimeout(() => setTapMood(null), 2600);
   }
 
-  function toggleHidden(next: boolean) {
-    setHidden(next);
-    try {
-      localStorage.setItem(MASCOT_HIDDEN_KEY, next ? "1" : "0");
-    } catch {}
-  }
+  const toggleHidden = onToggleHidden;
 
   if (hidden) {
     return (
@@ -566,30 +503,12 @@ function FloatingMascot({ mood }: { mood: MascotMood }) {
   }
 
   return (
-    <div
-      ref={wrapRef}
-      className="mascot-wrap"
-      style={
-        pos
-          ? { left: pos.x, top: pos.y, right: "auto", bottom: "auto", transform: "none" }
-          : undefined
-      }
-    >
-      {phrase && (
-        <div className="mascot-phrase" role="status">
-          {phrase}
-        </div>
-      )}
+    <div className="mascot-wrap">
       <button
         type="button"
         className="mascot-button"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={() => {
-          dragRef.current = null;
-        }}
-        aria-label="꼼꼼이 마스코트. 누르면 인사하고, 끌면 위치를 옮길 수 있어요"
+        onClick={onTap}
+        aria-label="꼼꼼이 마스코트. 누르면 인사해요"
       >
         <span
           key={jumpKey}
@@ -599,17 +518,12 @@ function FloatingMascot({ mood }: { mood: MascotMood }) {
           <MascotFace mood={displayMood} />
         </span>
       </button>
-      <span className="mascot-name" aria-hidden="true">
-        꼼꼼이
+      <span className="mascot-name">
+        <strong>꼼꼼이</strong>
+        <span className="mascot-status" role="status">
+          {phrase || status}
+        </span>
       </span>
-      <button
-        type="button"
-        className="mascot-hide"
-        onClick={() => toggleHidden(true)}
-        aria-label="마스코트 숨기기"
-      >
-        ×
-      </button>
     </div>
   );
 }
@@ -817,6 +731,23 @@ export default function Home() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [mascotHidden, setMascotHidden] = useState(false);
+
+  useEffect(() => {
+    try {
+      setMascotHidden(localStorage.getItem(MASCOT_HIDDEN_KEY) === "1");
+      // 예전 드래그 위치는 더 이상 쓰지 않는다.
+      localStorage.removeItem("aig7-mascot-pos-v2");
+      localStorage.removeItem("aig7-mascot-pos");
+    } catch {}
+  }, []);
+
+  function toggleMascotHidden(next: boolean) {
+    setMascotHidden(next);
+    try {
+      localStorage.setItem(MASCOT_HIDDEN_KEY, next ? "1" : "0");
+    } catch {}
+  }
   const [models, setModels] = useState<string[]>([]);
   const [model, setModel] = useState("");
   const [greeting, setGreeting] = useState("무엇을 도와드릴까요?");
@@ -1584,6 +1515,14 @@ export default function Home() {
             ✎
           </button>
         </div>
+        <button
+          type="button"
+          className="sidebar-mascot-toggle"
+          onClick={() => toggleMascotHidden(!mascotHidden)}
+          aria-pressed={!mascotHidden}
+        >
+          🫧 꼼꼼이 마스코트 {mascotHidden ? "보이기" : "숨기기"}
+        </button>
         <p className="sidebar-note">
           대화 목록은 이 브라우저에 저장되며, 서비스 운영을 위해 대화 내용이
           서버에 기록될 수 있습니다.
@@ -1602,19 +1541,42 @@ export default function Home() {
           >
             ☰
           </button>
-          <span className="header-spacer" />
-          <span className="header-status" role="status">
-            {loading ? "답변 작성 중" : ""}
+          <FloatingMascot
+            mood={mascotMood}
+            status={
+              speakingKey
+                ? "읽어주는 중…"
+                : listening
+                  ? "듣는 중…"
+                  : lastMessage?.imagePending
+                    ? "그림 그리는 중…"
+                    : loading
+                      ? "답변 쓰는 중…"
+                      : lastMessage?.error
+                        ? "앗, 문제가 생겼어요"
+                        : lastSentiment && lastSentiment !== "pending" && lastSentiment.label === "positive"
+                          ? "기분 좋은 대화예요"
+                          : lastSentiment && lastSentiment !== "pending" && lastSentiment.label === "negative"
+                            ? "마음이 쓰여요"
+                            : "대화 준비 완료"
+            }
+            hidden={mascotHidden}
+            onToggleHidden={toggleMascotHidden}
+          />
+          <span className="header-right">
+            <span className="header-status" role="status">
+              {loading ? "답변 작성 중" : ""}
+            </span>
+            <button
+              type="button"
+              className="circle-button"
+              onClick={startNewChat}
+              disabled={loading}
+              aria-label="새 대화"
+            >
+              ✎
+            </button>
           </span>
-          <button
-            type="button"
-            className="circle-button"
-            onClick={startNewChat}
-            disabled={loading}
-            aria-label="새 대화"
-          >
-            ✎
-          </button>
         </header>
 
         {/* 스트리밍 중에는 스크린리더가 조각마다 읽지 않도록 알림을 끈다. */}
@@ -1631,7 +1593,6 @@ export default function Home() {
         >
           {ready && messages.length === 0 && (
             <div className="empty-state">
-              <Character className="avatar large" />
               <h2>{greeting}</h2>
               <p>아래에서 골라 시작하거나 직접 입력해 주세요.</p>
               <div className="examples">
@@ -2222,8 +2183,6 @@ export default function Home() {
           </div>
         </form>
         </div>
-
-        <FloatingMascot mood={mascotMood} />
 
         <footer className="chat-footer">
           AI 답변은 부정확할 수 있습니다. 중요한 내용은 꼭 확인하세요. 서비스
