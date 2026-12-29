@@ -2448,3 +2448,36 @@ body {
     animation: none;
   }
 }
+
+/* 슬라임 상태 말풍선: 보라색 말풍선 위에서도 읽히도록 상태 글자 뒤에만
+   작은 프로스티드 흰 말풍선을 깐다. 상단 나머지는 투명 유지,
+   메뉴 오픈 시에는 헤더째 숨겨지는 기존 규칙이 그대로 적용된다. */
+.mascot-name {
+  position: relative;
+  margin-top: 5px;
+  padding: 3px 11px 4px;
+  background: rgba(255, 255, 255, 0.88) !important;
+  -webkit-backdrop-filter: blur(8px) saturate(1.3);
+  backdrop-filter: blur(8px) saturate(1.3);
+  border: 1px solid rgba(23, 23, 28, 0.06) !important;
+  border-radius: 999px;
+  box-shadow: 0 3px 12px rgba(23, 23, 28, 0.14) !important;
+  text-shadow: none;
+}
+.mascot-name::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  width: 9px;
+  height: 9px;
+  transform: translateX(-50%) rotate(45deg);
+  background: rgba(255, 255, 255, 0.88);
+  border-top: 1px solid rgba(23, 23, 28, 0.06);
+  border-left: 1px solid rgba(23, 23, 28, 0.06);
+  border-top-left-radius: 2px;
+}
+.chat-shell.keyboard-open .mascot-name {
+  margin-top: 4px;
+  padding: 2px 9px 3px;
+}
