@@ -2183,3 +2183,66 @@ body {
   padding-top: calc(48px + env(safe-area-inset-top, 0px));
   scroll-padding-top: calc(48px + env(safe-area-inset-top, 0px));
 }
+
+/* 메뉴 오픈 시 최상단 레이어 정리 + 말풍선 겹침 방지 최종 규칙.
+   - 사이드바가 스크림/헤더/마스코트보다 항상 위에 온다.
+   - 메뉴가 열리면 플로팅 헤더(메뉴 버튼·슬라임·오른쪽 버튼)를 숨긴다.
+   - 말풍선/메시지 행에는 어떤 애니메이션·변형·블러도 적용하지 않는다. */
+.sidebar-scrim {
+  z-index: 50;
+}
+.sidebar {
+  z-index: 60;
+}
+.app-layout.sidebar-open .chat-header {
+  visibility: hidden;
+  pointer-events: none;
+}
+.chat-header .circle-button {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--soft);
+}
+.message-row,
+.message-row .bubble,
+.message-row .sentiment-badge,
+.message-row .message-actions {
+  animation: none !important;
+  transform: none !important;
+  transition: none !important;
+  filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  will-change: auto !important;
+}
+.message-list {
+  scroll-behavior: auto;
+}
+.eyes-dot,
+.eyes-smile {
+  animation: none;
+}
+.eyes-smile {
+  opacity: 0;
+}
+
+/* 슬라임 상태 글자 복원: 알약 박스 없이 텍스트만, 스크롤 글자 위에서도
+   읽히도록 은은한 흰색 헤일로만 둔다. 메뉴 오픈 시에는 헤더째 숨겨진다. */
+.mascot-name {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0;
+  box-shadow: none !important;
+  white-space: nowrap;
+  text-shadow:
+    0 0 6px rgba(255, 255, 255, 0.95),
+    0 0 12px rgba(255, 255, 255, 0.9),
+    0 1px 2px rgba(255, 255, 255, 0.95);
+}
+.mascot-wrap {
+  gap: 2px;
+}

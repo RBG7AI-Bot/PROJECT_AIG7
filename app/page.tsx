@@ -149,6 +149,31 @@ function createConversation(): Conversation {
   };
 }
 
+// 이중 제출로 저장된 "같은 질문 + 같은 답변" 연속 쌍은 한 번만 남긴다.
+function dedupeMessagePairs(messages: Message[]): Message[] {
+  const out: Message[] = [];
+  for (const m of messages) {
+    const prev = out[out.length - 1];
+    const prevPrev = out[out.length - 2];
+    const prevPrevPrev = out[out.length - 3];
+    if (
+      m.role === "assistant" &&
+      prev?.role === "user" &&
+      prevPrev?.role === "assistant" &&
+      prevPrevPrev?.role === "user" &&
+      prev.content === prevPrevPrev.content &&
+      m.content === prevPrev.content &&
+      Boolean(m.stopped) === Boolean(prevPrev.stopped) &&
+      Boolean(m.error) === Boolean(prevPrev.error)
+    ) {
+      out.pop(); // 중복 질문 제거, 중복 답변은 넣지 않음
+      continue;
+    }
+    out.push(m);
+  }
+  return out;
+}
+
 function loadState(): { conversations: Conversation[]; activeId: string } {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as {
@@ -162,8 +187,10 @@ function loadState(): { conversations: Conversation[]; activeId: string } {
       .map((c) => ({
         ...c,
         // 분석 중 상태로 저장된 배지는 새로고침 후에도 남지 않게 지운다.
-        messages: c.messages.map((m) =>
-          m.sentiment === "pending" ? { ...m, sentiment: undefined } : m,
+        messages: dedupeMessagePairs(
+          c.messages.map((m) =>
+            m.sentiment === "pending" ? { ...m, sentiment: undefined } : m,
+          ),
         ),
       }));
     if (conversations.length > 0) {
@@ -778,6 +805,9 @@ export default function Home() {
   const abortRef = useRef<AbortController | null>(null);
   // 사용자가 위로 스크롤해 이전 내용을 읽는 중이면 자동 스크롤하지 않는다.
   const stickToBottomRef = useRef(true);
+  // 이중 제출(Enter+폼 제출, 빠른 연타) 방지: 동기 잠금 + 동일 내용 시간 창
+  const sendingRef = useRef(false);
+  const lastSendRef = useRef<{ key: string; at: number }>({ key: "", at: 0 });
 
   const active = conversations.find((c) => c.id === activeId);
   const messages = active?.messages ?? [];
@@ -1319,6 +1349,25 @@ export default function Home() {
   async function send(text: string, attachments: Attachment[] = pending) {
     const content = text.trim();
     if ((!content && attachments.length === 0) || loading || !active) return;
+    const sendKey = `${active.id}\n${content}\n${attachments.map((a) => a.id).join(",")}`;
+    const now = Date.now();
+    if (
+      sendingRef.current ||
+      (lastSendRef.current.key === sendKey && now - lastSendRef.current.at < 3000)
+    ) {
+      return;
+    }
+    sendingRef.current = true;
+    lastSendRef.current = { key: sendKey, at: now };
+    try {
+      await sendInner(content, attachments);
+    } finally {
+      sendingRef.current = false;
+    }
+  }
+
+  async function sendInner(content: string, attachments: Attachment[]) {
+    if (!active) return;
 
     const id = active.id;
     const history: Message[] = [
@@ -1453,7 +1502,7 @@ export default function Home() {
   }
 
   return (
-    <div className="app-layout">
+    <div className={`app-layout${sidebarOpen ? " sidebar-open" : ""}`}>
       {sidebarOpen && (
         <button
           type="button"
