@@ -3646,3 +3646,21 @@ html[data-theme="dark"] .model-pill {
 html[data-theme="dark"] .model-pill:hover {
   background: #4e4f50;
 }
+
+/* 상단 플로팅 헤더 5px 아래로 (스타일 유지, 위치만 조정).
+   메뉴 버튼·슬라임 배지·새 대화 버튼·상태 알약이 함께 내려가고,
+   메시지 목록 상단 여백도 5px 늘려 겹침 간격을 그대로 유지한다. */
+.chat-header {
+  padding-top: calc(13px + env(safe-area-inset-top, 0px));
+}
+.chat-shell.keyboard-open .chat-header {
+  padding-top: calc(9px + env(safe-area-inset-top, 0px));
+}
+.message-list {
+  padding-top: calc(101px + env(safe-area-inset-top, 0px));
+  scroll-padding-top: calc(101px + env(safe-area-inset-top, 0px));
+}
+.chat-shell.keyboard-open .message-list {
+  padding-top: calc(77px + env(safe-area-inset-top, 0px));
+  scroll-padding-top: calc(77px + env(safe-area-inset-top, 0px));
+}
