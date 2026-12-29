@@ -32,6 +32,8 @@ npm run dev
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare 계정 ID (선택). 대시보드 Workers AI > Use REST API에서 확인 | (없으면 Cloudflare 모델이 목록에 안 나옴) |
 | `CLOUDFLARE_API_TOKEN` | Workers AI API 토큰 (선택). 같은 화면에서 "Create a Workers AI API Token"으로 발급 | (없으면 Cloudflare 모델이 목록에 안 나옴) |
 | `CLOUDFLARE_MODEL` | 사용할 Workers AI 모델 ID (선택) | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` |
+| `GEMINI_API_KEY` | Google Gemini API 키 (선택). https://aistudio.google.com/apikey 에서 발급 | (없으면 Gemini 모델이 목록에 안 나옴) |
+| `GEMINI_MODEL` | 사용할 Gemini 모델 ID (선택) | `gemini-3.8-flash` (무료 티어 있음) |
 
 네이버 키 두 개를 모두 등록하면, 챗봇이 답변 전에 네이버 웹문서·뉴스·블로그를 검색해 그 결과를 근거로 답하고 출처 링크를 표시합니다. 키가 없거나 검색이 실패하면 기존처럼 검색 없이 답합니다.
 
@@ -40,6 +42,12 @@ npm run dev
 `GROQ_API_KEY`를 등록하면 `groq/llama-3.3-70b-versatile`이, `CLOUDFLARE_ACCOUNT_ID`와 `CLOUDFLARE_API_TOKEN`을 모두 등록하면 `cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast`가 모델 선택 목록에 나타납니다. 직접 고를 때만 해당 제공자를 호출하고, 실패하면 무료 OpenRouter 모델로 자동 전환됩니다. Groq와 Cloudflare Workers AI 모두 무료 사용량이 있지만 한도를 넘으면 요금이 부과될 수 있으니 각 서비스의 요금 안내를 확인하세요.
 
 입력창의 + 버튼으로 사진/이미지, 카메라 촬영, 문서(txt·md·csv·json·pdf·docx)를 첨부할 수 있습니다. 한 번에 4개까지, 문서는 10MB까지이며 이미지는 전송 전에 브라우저에서 축소됩니다. 기본 모델은 텍스트 전용이라 이미지가 첨부되면 무료 비전 모델(google/gemma-4-31b-it:free 등)로 자동 전환되고, 답변 아래에 실제 사용한 모델이 표시됩니다. 파일 자체는 서버에 저장되지 않고, 관리자 로그에는 첨부 종류와 파일 이름만 기록됩니다.
+
+`GEMINI_API_KEY`를 등록하면 `gemini/gemini-3.8-flash`가 모델 선택 목록에 나타납니다. 직접 고르거나 이미지가 첨부됐을 때 먼저 시도하고, 실패하면 무료 OpenRouter 모델로 자동 전환됩니다. 무료 티어에서는 입력 내용이 Google 제품 개선에 사용될 수 있습니다.
+
+Cloudflare 값 두 개를 등록하면 이미지 생성·편집도 함께 켜집니다. + 메뉴의 "이미지 만들기"나 "고양이 그려줘" 같은 요청으로 FLUX.1 schnell 이미지를 만들고, 첨부·생성한 이미지는 FLUX.2 klein 4B로 스타일 변환·배경 교체 같은 편집을 할 수 있습니다. 하루 10,000 Neurons 무료 한도를 채팅 모델과 공유하며, 방문자별 분당 5회로 제한됩니다. 키가 없으면 설정 안내만 표시됩니다.
+
+답변 아래 🔊 듣기 버튼으로 브라우저 음성(한국어)으로 답변을 들을 수 있고, + 메뉴에서 자동 읽기를 켤 수 있습니다. 마이크 버튼은 한국어 음성 받아쓰기입니다. 모두 브라우저 기능이라 키가 필요 없습니다.
 
 키는 코드나 저장소에 절대 넣지 마세요. 로컬에서는 `.env.local`, 배포 환경에서는 Vercel 환경 변수로만 관리합니다.
 

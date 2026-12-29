@@ -32,6 +32,12 @@ type Message = {
   rating?: "up" | "down";
   sentiment?: Sentiment | "pending";
   attachments?: Attachment[];
+  /** 생성/편집된 이미지 (원본은 메모리, 기록에는 썸네일만) */
+  imageDataUrl?: string;
+  imageThumbUrl?: string;
+  imagePrompt?: string;
+  imageKind?: "generate" | "edit";
+  imagePending?: boolean;
 };
 
 const SENTIMENT_BADGE: Record<Sentiment["label"], string> = {
@@ -49,6 +55,7 @@ type Conversation = {
 
 const STORAGE_KEY = "aig7-conversations-v1";
 const MODEL_KEY = "aig7-model";
+const AUTOREAD_KEY = "aig7-autoread";
 const NEW_TITLE = "새 대화";
 const MAX_CONVERSATIONS = 30;
 const MAX_INPUT_CHARS = 4000;
@@ -56,7 +63,7 @@ const MAX_INPUT_CHARS = 4000;
 const EXAMPLES = [
   "이 챗봇으로 무엇을 할 수 있나요?",
   "간단한 자기소개 글을 써줘",
-  "오늘 저녁 메뉴 세 가지 추천해줘",
+  "우주복 입은 고양이 그려줘",
   "'만나서 반갑습니다'를 영어로 번역해줘",
 ];
 
@@ -166,6 +173,78 @@ const MARKDOWN_COMPONENTS: Components = {
   ),
 };
 
+// data URL 이미지를 긴 변 maxDim 이하 JPEG로 줄인다. 실패하면 원본을 돌려준다.
+async function resizeDataUrl(
+  dataUrl: string,
+  maxDim: number,
+  quality = 0.85,
+): Promise<string> {
+  try {
+    const img = new Image();
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error("decode"));
+      img.src = dataUrl;
+    });
+    const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+    if (scale >= 1 && maxDim >= 512) return dataUrl;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.width * scale));
+    canvas.height = Math.max(1, Math.round(img.height * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return dataUrl;
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", quality);
+  } catch {
+    return dataUrl;
+  }
+}
+
+// "고양이 그려줘" 같은 이미지 생성 의도를 감지한다.
+const IMAGE_INTENT_RE =
+  /(그려\s*줘|그려주세요|그림을?\s*(그려|만들어)|이미지를?\s*(그려|만들어|생성)|사진을?\s*만들어\s*줘)/;
+
+const IMAGE_SETUP_GUIDE =
+  "이미지 생성·편집은 Cloudflare Workers AI 키가 등록돼 있어야 사용할 수 있어요.\n\n" +
+  "Cloudflare 대시보드 > Workers AI > Use REST API에서 토큰을 만들고, " +
+  "Vercel 환경 변수에 CLOUDFLARE_ACCOUNT_ID와 CLOUDFLARE_API_TOKEN을 등록한 뒤 재배포해주세요. " +
+  "하루 무료 한도 안에서 쓸 수 있어요.";
+
+// 마크다운·코드·이모지를 걷어내 음성으로 읽기 좋게 만든다.
+function toSpeechText(markdown: string): string {
+  return markdown
+    .replace(/```[\s\S]*?```/g, " 코드 블록은 화면에서 확인해주세요. ")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/^[#>*\-+]\s*/gm, "")
+    .replace(/[*_~#>|]/g, "")
+    .replace(
+      /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu,
+      "",
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// 긴 답변은 문장 단위로 나눠 읽는다. (브라우저 TTS 길이 제한 회피)
+function speechChunks(text: string): string[] {
+  const sentences = text.match(/[^.!?。…]+[.!?。…]*/g) ?? [text];
+  const chunks: string[] = [];
+  let current = "";
+  for (const sentence of sentences) {
+    if ((current + sentence).length > 180 && current) {
+      chunks.push(current.trim());
+      current = sentence;
+    } else {
+      current += sentence;
+    }
+  }
+  if (current.trim()) chunks.push(current.trim());
+  return chunks.filter(Boolean);
+}
+
 export default function Home() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState("");
@@ -178,8 +257,15 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [plusOpen, setPlusOpen] = useState(false);
   const [listening, setListening] = useState(false);
+  const [speakingKey, setSpeakingKey] = useState<string | null>(null);
+  const [ttsSupported, setTtsSupported] = useState(false);
+  const [autoRead, setAutoRead] = useState(false);
+  const autoReadRef = useRef(false);
+  const dictationBaseRef = useRef("");
   const [micSupported, setMicSupported] = useState(false);
   const [pending, setPending] = useState<Attachment[]>([]);
+  const [imageConfigured, setImageConfigured] = useState(false);
+  const [imageMode, setImageMode] = useState<"generate" | "edit" | null>(null);
   const [attachError, setAttachError] = useState("");
   const [attaching, setAttaching] = useState(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -205,12 +291,18 @@ export default function Home() {
   useEffect(() => {
     fetch("/api/models")
       .then((res) => res.json())
-      .then((data: { models: string[]; greeting?: string }) => {
+      .then(
+        (data: {
+          models: string[];
+          greeting?: string;
+          imageConfigured?: boolean;
+        }) => {
         let saved: string | null = null;
         try {
           saved = localStorage.getItem(MODEL_KEY);
         } catch {}
         if (data.greeting) setGreeting(data.greeting);
+          setImageConfigured(Boolean(data.imageConfigured));
         setModels(data.models);
         setModel(
           saved && data.models.includes(saved) ? saved : data.models[0],
@@ -225,7 +317,61 @@ export default function Home() {
     setMicSupported(
       Boolean(w.SpeechRecognition ?? w.webkitSpeechRecognition),
     );
+    setTtsSupported("speechSynthesis" in window);
+    try {
+      const saved = localStorage.getItem(AUTOREAD_KEY) === "1";
+      setAutoRead(saved);
+      autoReadRef.current = saved;
+    } catch {}
+    return () => window.speechSynthesis?.cancel();
   }, []);
+
+  function stopSpeaking() {
+    window.speechSynthesis?.cancel();
+    setSpeakingKey(null);
+  }
+
+  function speak(text: string, key: string) {
+    if (!("speechSynthesis" in window)) {
+      setAttachError("이 브라우저는 음성 읽기를 지원하지 않아요.");
+      return;
+    }
+    if (speakingKey === key) {
+      stopSpeaking();
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const chunks = speechChunks(toSpeechText(text));
+    if (chunks.length === 0) return;
+    const voices = window.speechSynthesis.getVoices();
+    const korean =
+      voices.find((v) => v.lang.toLowerCase().startsWith("ko")) ?? null;
+    setSpeakingKey(key);
+    chunks.forEach((chunk, i) => {
+      const utterance = new SpeechSynthesisUtterance(chunk);
+      utterance.lang = "ko-KR";
+      if (korean) utterance.voice = korean;
+      if (i === chunks.length - 1) {
+        utterance.onend = () => setSpeakingKey(null);
+        utterance.onerror = () => setSpeakingKey(null);
+      }
+      window.speechSynthesis.speak(utterance);
+    });
+  }
+
+  function toggleAutoRead() {
+    if (!ttsSupported) {
+      setAttachError("이 브라우저는 음성 읽기를 지원하지 않아요.");
+      return;
+    }
+    const next = !autoRead;
+    setAutoRead(next);
+    autoReadRef.current = next;
+    try {
+      localStorage.setItem(AUTOREAD_KEY, next ? "1" : "0");
+    } catch {}
+    if (!next) stopSpeaking();
+  }
 
   function startDictation() {
     const w = window as unknown as Record<string, unknown>;
@@ -233,7 +379,13 @@ export default function Home() {
       | (new () => {
           lang: string;
           interimResults: boolean;
-          onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+          onresult:
+            | ((e: {
+                results: ArrayLike<
+                  ArrayLike<{ transcript: string }> & { isFinal: boolean }
+                >;
+              }) => void)
+            | null;
           onend: (() => void) | null;
           onerror: (() => void) | null;
           start: () => void;
@@ -242,10 +394,14 @@ export default function Home() {
     if (!Ctor || listening) return;
     const recognition = new Ctor();
     recognition.lang = "ko-KR";
-    recognition.interimResults = false;
+    recognition.interimResults = true;
+    dictationBaseRef.current = input ? `${input} ` : "";
     recognition.onresult = (e) => {
-      const transcript = e.results[0]?.[0]?.transcript ?? "";
-      if (transcript) setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
+      let transcript = "";
+      for (let i = 0; i < e.results.length; i++) {
+        transcript += e.results[i]?.[0]?.transcript ?? "";
+      }
+      if (transcript) setInput(dictationBaseRef.current + transcript);
     };
     recognition.onend = () => setListening(false);
     recognition.onerror = () => setListening(false);
@@ -268,6 +424,9 @@ export default function Home() {
         ...c,
         messages: c.messages.map((m) => ({
           ...m,
+          imageDataUrl: undefined,
+          imageThumbUrl: keepThumb ? m.imageThumbUrl : undefined,
+          imagePending: undefined,
           attachments: m.attachments?.map((a) => ({
             id: a.id,
             kind: a.kind,
@@ -388,6 +547,7 @@ export default function Home() {
       if (!reply.trim()) {
         throw new Error("AI 답변을 받지 못했어요. 다시 시도해주세요.");
       }
+      if (autoReadRef.current) speak(reply, `${id}-auto`);
     } catch (err) {
       if (controller.signal.aborted) {
         patchReply({ content: reply, stopped: true });
@@ -411,6 +571,129 @@ export default function Home() {
       setLoading(false);
       textareaRef.current?.focus();
     }
+  }
+
+  function showImageSetupGuide() {
+    if (!active || loading) return;
+    updateConversation(active.id, (c) => ({
+      ...c,
+      messages: [
+        ...c.messages,
+        { role: "assistant", content: IMAGE_SETUP_GUIDE },
+      ],
+      updatedAt: Date.now(),
+    }));
+  }
+
+  // 이미지 생성/편집 요청. 결과 이미지를 어시스턴트 말풍선에 넣는다.
+  async function requestImage(
+    id: string,
+    history: Message[],
+    mode: "generate" | "edit",
+    prompt: string,
+    source?: Attachment,
+  ) {
+    const controller = new AbortController();
+    abortRef.current = controller;
+    stickToBottomRef.current = true;
+    setLoading(true);
+    updateConversation(id, (c) => ({
+      ...c,
+      messages: [
+        ...history,
+        {
+          role: "assistant",
+          content: "",
+          imagePending: true,
+          imagePrompt: prompt,
+          imageKind: mode,
+        },
+      ],
+      updatedAt: Date.now(),
+    }));
+    const patchReply = (patch: Partial<Message>) =>
+      updateConversation(id, (c) => ({
+        ...c,
+        messages: c.messages.map((m, i) =>
+          i === c.messages.length - 1 ? { ...m, ...patch } : m,
+        ),
+      }));
+    try {
+      // 편집 모델은 입력 이미지가 512x512보다 작아야 한다.
+      const imageDataUrl =
+        mode === "edit" && source
+          ? await resizeDataUrl(source.dataUrl ?? source.thumbUrl ?? "", 512)
+          : undefined;
+      const res = await fetch("/api/image", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode, prompt, imageDataUrl }),
+        signal: controller.signal,
+      });
+      const data = (await res.json().catch(() => null)) as {
+        imageDataUrl?: string;
+        model?: string;
+        error?: string;
+        configured?: boolean;
+      } | null;
+      if (!res.ok || !data?.imageDataUrl) {
+        if (data?.configured === false) setImageConfigured(false);
+        throw new Error(data?.error ?? "이미지를 만들지 못했어요.");
+      }
+      const thumb = await resizeDataUrl(data.imageDataUrl, 320, 0.8);
+      patchReply({
+        content:
+          mode === "generate"
+            ? "이미지를 만들었어요 🎨"
+            : "이미지를 편집했어요 🪄",
+        imageDataUrl: data.imageDataUrl,
+        imageThumbUrl: thumb,
+        imagePending: false,
+        model: data.model,
+      });
+    } catch (err) {
+      if (controller.signal.aborted) {
+        patchReply({
+          content: "이미지 만들기를 중지했어요.",
+          imagePending: false,
+          stopped: true,
+        });
+      } else {
+        patchReply({
+          error: true,
+          imagePending: false,
+          content:
+            err instanceof TypeError
+              ? "네트워크 연결을 확인하고 다시 시도해주세요."
+              : err instanceof Error
+                ? err.message
+                : "이미지를 만들지 못했어요.",
+        });
+      }
+    } finally {
+      abortRef.current = null;
+      setLoading(false);
+      textareaRef.current?.focus();
+    }
+  }
+
+  // 생성된 이미지를 다시 편집 대상으로 올린다.
+  async function editGeneratedImage(message: Message) {
+    const dataUrl = message.imageDataUrl ?? message.imageThumbUrl;
+    if (!dataUrl || loading) return;
+    const small = await resizeDataUrl(dataUrl, 512);
+    setPending([
+      {
+        id: `gen-${Date.now().toString(36)}`,
+        kind: "image",
+        name: "생성한 이미지",
+        mime: "image/jpeg",
+        dataUrl: small,
+        thumbUrl: message.imageThumbUrl ?? small,
+      },
+    ]);
+    setImageMode("edit");
+    textareaRef.current?.focus();
   }
 
   function selectModel(next: string) {
@@ -482,6 +765,51 @@ export default function Home() {
     setPending([]);
     setAttachError("");
 
+    // 이미지 모드이거나 "그려줘" 의도면 채팅 대신 이미지 생성/편집으로 보낸다.
+    const sourceImage = attachments.find((a) => a.kind === "image");
+    const mode =
+      imageMode ??
+      (!sourceImage && content && IMAGE_INTENT_RE.test(content)
+        ? "generate"
+        : null);
+    if (mode) {
+      setImageMode(null);
+      if (!imageConfigured) {
+        updateConversation(id, (c) => ({
+          ...c,
+          messages: [
+            ...history,
+            { role: "assistant", content: IMAGE_SETUP_GUIDE },
+          ],
+          updatedAt: Date.now(),
+        }));
+        return;
+      }
+      if (mode === "edit" && !sourceImage) {
+        updateConversation(id, (c) => ({
+          ...c,
+          messages: [
+            ...history,
+            {
+              role: "assistant",
+              content:
+                "편집할 이미지를 먼저 첨부해주세요. + 버튼에서 사진을 올린 뒤 다시 시도해주세요.",
+            },
+          ],
+          updatedAt: Date.now(),
+        }));
+        return;
+      }
+      void requestImage(
+        id,
+        history,
+        mode,
+        content || "이 이미지를 멋지게 바꿔줘",
+        sourceImage,
+      );
+      return;
+    }
+
     // BERT 감정 분석: 모델이 준비돼 있으면 답변 톤에 반영할 수 있게
     // 짧게 기다리고, 아직이면 채팅을 막지 않고 배지만 나중에 채운다.
     let sentiment: Sentiment | null = null;
@@ -514,6 +842,7 @@ export default function Home() {
 
   function startNewChat() {
     if (loading) return;
+    setImageMode(null);
     setSidebarOpen(false);
     if (active && active.messages.length === 0) return;
     const next = createConversation();
@@ -524,6 +853,7 @@ export default function Home() {
 
   function selectChat(id: string) {
     if (loading) return;
+    stopSpeaking();
     stickToBottomRef.current = true;
     setActiveId(id);
     setSidebarOpen(false);
@@ -733,6 +1063,17 @@ export default function Home() {
                       )}
                       {m.content}
                     </>
+                  ) : m.imagePending ? (
+                    <span className="image-generating" role="status">
+                      <span className="typing" aria-hidden="true">
+                        <span />
+                        <span />
+                        <span />
+                      </span>
+                      {m.imageKind === "edit"
+                        ? "이미지 편집 중…"
+                        : "이미지 만드는 중…"}
+                    </span>
                   ) : writing && !m.content ? (
                     <span className="typing" aria-label="답변 작성 중">
                       <span />
@@ -740,13 +1081,23 @@ export default function Home() {
                       <span />
                     </span>
                   ) : (
+                    <>
+                      {(m.imageDataUrl ?? m.imageThumbUrl) && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={m.imageDataUrl ?? m.imageThumbUrl}
+                          alt={m.imagePrompt ?? "생성된 이미지"}
+                          className="generated-image"
+                        />
+                      )}
                     <ReactMarkdown
                       remarkPlugins={[remarkGfm]}
                       rehypePlugins={[rehypeHighlight]}
                       components={MARKDOWN_COMPONENTS}
                     >
-                      {m.content}
-                    </ReactMarkdown>
+                        {m.content}
+                      </ReactMarkdown>
+                    </>
                   )}
                   {m.stopped && <p className="note">답변이 중지되었습니다.</p>}
                 </div>
@@ -771,6 +1122,22 @@ export default function Home() {
                     {m.content && !m.error && (
                       <CopyButton label="복사" getText={() => m.content} />
                     )}
+                    {m.content && !m.error && ttsSupported && (
+                      <button
+                        type="button"
+                        className="text-button"
+                        onClick={() => speak(m.content, `${activeId}-${i}`)}
+                        aria-label={
+                          speakingKey === `${activeId}-${i}`
+                            ? "음성 읽기 중지"
+                            : "답변 음성으로 듣기"
+                        }
+                      >
+                        {speakingKey === `${activeId}-${i}`
+                          ? "⏹ 중지"
+                          : "🔊 듣기"}
+                      </button>
+                    )}
                     {m.model &&
                       !m.error &&
                       (["up", "down"] as const).map((value) => (
@@ -786,6 +1153,43 @@ export default function Home() {
                           {value === "up" ? "👍" : "👎"}
                         </button>
                       ))}
+                    {(m.imageDataUrl ?? m.imageThumbUrl) && !m.error && (
+                      <>
+                        <a
+                          className="text-button"
+                          href={m.imageDataUrl ?? m.imageThumbUrl}
+                          download="project-aig7-image.jpg"
+                        >
+                          다운로드
+                        </a>
+                        <button
+                          type="button"
+                          className="text-button"
+                          disabled={loading}
+                          onClick={() => void editGeneratedImage(m)}
+                        >
+                          이 이미지 편집
+                        </button>
+                        {m.imagePrompt && (
+                          <button
+                            type="button"
+                            className="text-button"
+                            disabled={loading}
+                            onClick={() =>
+                              active &&
+                              void requestImage(
+                                active.id,
+                                active.messages,
+                                "generate",
+                                m.imagePrompt ?? "",
+                              )
+                            }
+                          >
+                            다시 만들기
+                          </button>
+                        )}
+                      </>
+                    )}
                     {m.model && <span className="model-name">{m.model}</span>}
                     {isLast && (m.error || m.stopped) && (
                       <button
@@ -819,6 +1223,19 @@ export default function Home() {
                     {a.name}
                     {a.truncated ? " (앞부분만)" : ""}
                   </span>
+                  {a.kind === "image" && (
+                    <button
+                      type="button"
+                      className="chip-edit"
+                      aria-label={`${a.name} 편집하기`}
+                      onClick={() => {
+                        setImageMode("edit");
+                        textareaRef.current?.focus();
+                      }}
+                    >
+                      🪄 편집
+                    </button>
+                  )}
                   <button
                     type="button"
                     aria-label={`${a.name} 첨부 취소`}
@@ -874,6 +1291,40 @@ export default function Home() {
               e.target.value = "";
             }}
           />
+          {imageMode && (
+            <div className="image-mode-banner" role="status">
+              <span>
+                {imageMode === "generate"
+                  ? "🎨 이미지 만들기 모드 — 만들고 싶은 그림을 설명해주세요"
+                  : "🪄 이미지 편집 모드 — 어떻게 바꿀지 설명해주세요"}
+              </span>
+              {imageMode === "edit" && (
+                <span className="image-presets">
+                  {[
+                    "수채화 스타일로 바꿔줘",
+                    "애니메이션 스타일로 바꿔줘",
+                    "배경을 바닷가로 바꿔줘",
+                    "밤 풍경으로 바꿔줘",
+                  ].map((preset) => (
+                    <button
+                      type="button"
+                      key={preset}
+                      onClick={() => setInput(preset)}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </span>
+              )}
+              <button
+                type="button"
+                aria-label="이미지 모드 취소"
+                onClick={() => setImageMode(null)}
+              >
+                ×
+              </button>
+            </div>
+          )}
         <form
           className="composer"
           onSubmit={(e) => {
@@ -931,6 +1382,48 @@ export default function Home() {
                   role="menuitem"
                   onClick={() => {
                     setPlusOpen(false);
+                    if (!imageConfigured) showImageSetupGuide();
+                    else {
+                      setImageMode("generate");
+                      textareaRef.current?.focus();
+                    }
+                  }}
+                >
+                  🎨 이미지 만들기
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setPlusOpen(false);
+                    if (!imageConfigured) showImageSetupGuide();
+                    else if (pending.some((a) => a.kind === "image")) {
+                      setImageMode("edit");
+                      textareaRef.current?.focus();
+                    } else {
+                      setImageMode("edit");
+                      imageInputRef.current?.click();
+                    }
+                  }}
+                >
+                  🪄 이미지 편집하기
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-pressed={autoRead}
+                  onClick={() => {
+                    setPlusOpen(false);
+                    toggleAutoRead();
+                  }}
+                >
+                  🔊 답변 자동 읽기 {autoRead ? "끄기" : "켜기"}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setPlusOpen(false);
                     startNewChat();
                   }}
                 >
@@ -961,9 +1454,13 @@ export default function Home() {
               }
             }}
             placeholder={
-              pending.length > 0
-                ? "첨부에 대해 물어보세요 (비워도 돼요)"
-                : "메시지를 입력하세요"
+              imageMode === "generate"
+                ? "만들고 싶은 이미지를 설명해주세요"
+                : imageMode === "edit"
+                  ? "어떻게 바꿀지 설명해주세요"
+                  : pending.length > 0
+                    ? "첨부에 대해 물어보세요 (비워도 돼요)"
+                    : "메시지를 입력하세요"
             }
             rows={1}
             maxLength={MAX_INPUT_CHARS}

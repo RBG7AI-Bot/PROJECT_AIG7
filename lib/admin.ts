@@ -200,6 +200,51 @@ export async function logChat(entry: Omit<ChatLog, "id" | "at">) {
   }
 }
 
+// 이미지 생성/편집 1건을 기록한다. 이미지 데이터 자체는 저장하지 않는다.
+export async function logImageEvent(entry: {
+  kind: "generate" | "edit";
+  prompt: string;
+  model: string;
+  error: boolean;
+}) {
+  if (!hasRedis) return;
+  const log: ChatLog = {
+    id: randomUUID(),
+    at: new Date().toISOString(),
+    user: entry.prompt.slice(0, 1000),
+    reply:
+      entry.kind === "generate"
+        ? "(이미지 생성)"
+        : "(이미지 편집)",
+    selectedModel: entry.model,
+    usedModel: entry.model,
+    sentiment: null,
+    fallback: false,
+    error: entry.error,
+    attachments: [
+      { kind: "image", name: entry.kind === "generate" ? "생성" : "편집" },
+    ],
+  };
+  const commands: (string | number)[][] = [
+    ["LPUSH", LOGS_KEY, JSON.stringify(log)],
+    ["LTRIM", LOGS_KEY, 0, MAX_LOGS - 1],
+    [
+      "HINCRBY",
+      STATS_KEY,
+      entry.kind === "generate" ? "imageGenerate" : "imageEdit",
+      1,
+    ],
+    ["HINCRBY", DAYS_KEY, kstDate(), 1],
+    ["HINCRBY", MODELS_KEY, entry.model, 1],
+  ];
+  if (entry.error) commands.push(["HINCRBY", STATS_KEY, "error", 1]);
+  try {
+    await redis(commands);
+  } catch (err) {
+    console.error("이미지 이벤트 로그 저장 실패", err);
+  }
+}
+
 function hashToRecord(value: unknown): Record<string, number> {
   const out: Record<string, number> = {};
   if (Array.isArray(value)) {
@@ -255,7 +300,7 @@ export async function getAdminData() {
   if (!hasRedis) {
     return {
       storage: false,
-      stats: { total: 0, fallback: 0, error: 0 },
+      stats: { total: 0, fallback: 0, error: 0, imageGenerate: 0, imageEdit: 0 },
       days: {} as Record<string, number>,
       models: {} as Record<string, number>,
       sentiment: {} as Record<string, number>,
@@ -287,6 +332,8 @@ export async function getAdminData() {
       total: statsRecord.total ?? 0,
       fallback: statsRecord.fallback ?? 0,
       error: statsRecord.error ?? 0,
+      imageGenerate: statsRecord.imageGenerate ?? 0,
+      imageEdit: statsRecord.imageEdit ?? 0,
     },
     days: hashToRecord(days),
     models: hashToRecord(models),

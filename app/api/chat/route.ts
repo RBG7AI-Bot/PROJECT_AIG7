@@ -6,6 +6,8 @@ import {
   CLOUDFLARE_PREFIX,
   cloudflareAccountId,
   cloudflareApiToken,
+  GEMINI_PREFIX,
+  geminiApiKey,
   GROQ_PREFIX,
   groqApiKey,
   isRateLimited,
@@ -313,10 +315,11 @@ export async function POST(request: Request) {
   )?.trim();
   const ollamaKey = ollamaApiKey();
   const groqKey = groqApiKey();
+  const geminiKey = geminiApiKey();
   const cfAccountId = cloudflareAccountId();
   const cfToken = cloudflareApiToken();
   const hasCloudflare = Boolean(cfAccountId && cfToken);
-  if (!apiKey && !ollamaKey && !groqKey && !hasCloudflare) {
+  if (!apiKey && !ollamaKey && !groqKey && !hasCloudflare && !geminiKey) {
     // 데모 모드: 키가 없어도 배포된 앱이 끝까지 동작하도록 안내 답변을 돌려준다.
     after(() =>
       logChat({
@@ -355,7 +358,7 @@ export async function POST(request: Request) {
   // "ollama/<모델>", "groq/<모델>", "cloudflare/<모델>"을 고른 경우에만 해당
   // 제공자를 먼저 시도하고, 실패하면 기존 OpenRouter 경로로 조용히 넘어간다.
   const models = allowedModels(settings.defaultModel);
-  const EXTERNAL_PREFIXES = [OLLAMA_PREFIX, GROQ_PREFIX, CLOUDFLARE_PREFIX];
+  const EXTERNAL_PREFIXES = [OLLAMA_PREFIX, GROQ_PREFIX, CLOUDFLARE_PREFIX, GEMINI_PREFIX];
   const isExternal = (m: string) =>
     EXTERNAL_PREFIXES.some((prefix) => m.startsWith(prefix));
   // OpenRouter 키가 없으면 등록된 외부 제공자 모델을 기본으로 쓴다.
@@ -368,12 +371,12 @@ export async function POST(request: Request) {
       : fallbackSelected;
   const openRouterModels = models.filter((m) => !isExternal(m));
   type Attempt = {
-    provider: "openrouter" | "ollama" | "groq" | "cloudflare";
+    provider: "openrouter" | "ollama" | "groq" | "cloudflare" | "gemini";
     model: string;
   };
   const attempts: Attempt[] = [];
-  if (hasImages && !apiKey) {
-    // 이미지는 OpenRouter 비전 모델로만 처리한다. 키가 없으면 솔직히 알린다.
+  if (hasImages && !apiKey && !geminiKey) {
+    // 이미지는 비전 모델(OpenRouter/Gemini)로만 처리한다. 키가 없으면 솔직히 알린다.
     after(() =>
       logChat({
         user: latestUserMessage?.content ?? "",
@@ -389,10 +392,26 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "이미지 분석은 OpenRouter 키가 등록돼 있어야 사용할 수 있어요.",
+          "이미지 분석은 OpenRouter 또는 Gemini 키가 등록돼 있어야 사용할 수 있어요.",
       },
       { status: 502 },
     );
+  }
+  if (selected.startsWith(GEMINI_PREFIX) && geminiKey) {
+    // Gemini는 이미지 입력도 되므로 첨부가 있어도 먼저 시도한다.
+    attempts.push({
+      provider: "gemini",
+      model: selected.slice(GEMINI_PREFIX.length),
+    });
+  } else if (hasImages && geminiKey) {
+    // 이미지가 있으면 품질 좋은 Gemini를 무료 비전 모델보다 먼저 시도한다.
+    const gemini = models.find((m) => m.startsWith(GEMINI_PREFIX));
+    if (gemini) {
+      attempts.push({
+        provider: "gemini",
+        model: gemini.slice(GEMINI_PREFIX.length),
+      });
+    }
   }
   if (!hasImages) {
     if (selected.startsWith(OLLAMA_PREFIX) && ollamaKey) {
@@ -473,7 +492,9 @@ export async function POST(request: Request) {
             ? "https://api.groq.com/openai/v1/chat/completions"
             : attempt.provider === "cloudflare"
               ? `https://api.cloudflare.com/client/v4/accounts/${cfAccountId}/ai/run/${attempt.model}`
-              : "https://openrouter.ai/api/v1/chat/completions";
+              : attempt.provider === "gemini"
+                ? "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+                : "https://openrouter.ai/api/v1/chat/completions";
       const bearer =
         attempt.provider === "ollama"
           ? ollamaKey
@@ -481,7 +502,9 @@ export async function POST(request: Request) {
             ? groqKey
             : attempt.provider === "cloudflare"
               ? cfToken
-              : apiKey;
+              : attempt.provider === "gemini"
+                ? geminiKey
+                : apiKey;
       const res = await fetch(endpoint, {
         method: "POST",
         headers: {
@@ -566,7 +589,9 @@ export async function POST(request: Request) {
             ? `${GROQ_PREFIX}${attempt.model}`
             : attempt.provider === "cloudflare"
               ? `${CLOUDFLARE_PREFIX}${attempt.model}`
-              : attempt.model;
+              : attempt.provider === "gemini"
+                ? `${GEMINI_PREFIX}${attempt.model}`
+                : attempt.model;
       const activeReader = reader;
       const firstChunk = fullReply;
       let restBuffer = buffer;

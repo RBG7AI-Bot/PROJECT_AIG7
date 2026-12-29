@@ -18,7 +18,13 @@ type ChatLog = {
 type AdminData = {
   configured: boolean;
   storage?: boolean;
-  stats?: { total: number; fallback: number; error: number };
+  stats?: {
+    total: number;
+    fallback: number;
+    error: number;
+    imageGenerate?: number;
+    imageEdit?: number;
+  };
   days?: Record<string, number>;
   models?: string[];
   statsModels?: Record<string, number>;
@@ -289,6 +295,13 @@ export default function AdminPage() {
         <div className="admin-card admin-stat">
           <span>오류</span>
           <strong>{stats.error.toLocaleString()}회</strong>
+        </div>
+        <div className="admin-card admin-stat">
+          <span>이미지 생성/편집</span>
+          <strong>
+            {(stats.imageGenerate ?? 0).toLocaleString()} /{" "}
+            {(stats.imageEdit ?? 0).toLocaleString()}회
+          </strong>
         </div>
         <div className="admin-card admin-stat">
           <span>감정 분포</span>

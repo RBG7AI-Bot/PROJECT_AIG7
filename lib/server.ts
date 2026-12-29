@@ -214,8 +214,12 @@ const memory = new Map<string, number>();
 
 // 1분 단위로 IP별 요청 수를 센다. 제한을 넘으면 true.
 // Redis가 없으면 서버 인스턴스 메모리로 세므로, 인스턴스가 여러 개면 느슨해진다.
-export async function isRateLimited(request: Request, scope: string) {
-  const limit = Number(process.env.RATE_LIMIT_PER_MINUTE) || 10;
+export async function isRateLimited(
+  request: Request,
+  scope: string,
+  limitOverride?: number,
+) {
+  const limit = limitOverride ?? (Number(process.env.RATE_LIMIT_PER_MINUTE) || 10);
   const ip =
     request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "local";
   // IP 원문은 저장하지 않는다.
@@ -294,6 +298,19 @@ export function cloudflareModel(): string {
   return process.env.CLOUDFLARE_MODEL?.trim() || DEFAULT_CLOUDFLARE_MODEL;
 }
 
+// Google Gemini 모델. GEMINI_API_KEY가 등록돼 있을 때만 "gemini/<모델>"로 나타난다.
+// 기본 모델은 무료 티어가 있는 Gemini 3.8 Flash.
+export const GEMINI_PREFIX = "gemini/";
+const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
+
+export function geminiApiKey(): string | undefined {
+  return process.env.GEMINI_API_KEY?.trim() || undefined;
+}
+
+export function geminiModel(): string {
+  return process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+}
+
 // 화면에서 고를 수 있는 모델. 첫 번째가 기본값이며, 이 목록 밖의 모델은 호출하지 않는다.
 // 관리자 페이지에서 저장한 기본 모델(defaultOverride)이 목록에 있으면 맨 앞으로 올린다.
 export function allowedModels(defaultOverride?: string): string[] {
@@ -309,6 +326,7 @@ export function allowedModels(defaultOverride?: string): string[] {
   if (cloudflareAccountId() && cloudflareApiToken()) {
     models.push(`${CLOUDFLARE_PREFIX}${cloudflareModel()}`);
   }
+  if (geminiApiKey()) models.push(`${GEMINI_PREFIX}${geminiModel()}`);
   if (defaultOverride && models.includes(defaultOverride)) {
     return [defaultOverride, ...models.filter((m) => m !== defaultOverride)];
   }

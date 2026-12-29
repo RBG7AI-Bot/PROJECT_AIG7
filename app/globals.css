@@ -1085,3 +1085,64 @@ body:has(.admin-shell.wide) {
 .plus-menu button:disabled {
   opacity: 0.45;
 }
+
+/* 이미지 생성/편집 */
+.generated-image {
+  display: block;
+  max-width: min(420px, 100%);
+  width: 100%;
+  border-radius: 16px;
+  margin-bottom: 8px;
+}
+.image-generating {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted, #8a7f72);
+  font-size: 14px;
+}
+.image-mode-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 4px 8px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: #fff3e2;
+  border: 1px solid #f3d9ae;
+  font-size: 13px;
+}
+.image-mode-banner > button {
+  margin-left: auto;
+  border: none;
+  background: none;
+  font-size: 16px;
+  cursor: pointer;
+  color: inherit;
+}
+.image-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.image-presets button {
+  border: 1px solid #eccfa0;
+  background: #fffaf2;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.attach-chip .chip-edit {
+  border: none;
+  background: #ffe9c9;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+a.text-button {
+  text-decoration: none;
+}
