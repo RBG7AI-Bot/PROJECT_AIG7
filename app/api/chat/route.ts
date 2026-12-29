@@ -123,11 +123,19 @@ function parseLine(line: string): { delta?: string; error?: boolean } {
       choices?: Array<{ delta?: { content?: string | null } }>;
       // Cloudflare Workers AI 스트림은 {"response": "조각"} 형태다.
       response?: string;
+      // Gemini 네이티브 스트림은 candidates[].content.parts[].text 형태다.
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string }> };
+      }>;
       error?: unknown;
     };
     if (json.error) return { error: true };
+    const geminiText = json.candidates?.[0]?.content?.parts
+      ?.map((part) => part.text ?? "")
+      .join("");
     return {
-      delta: json.choices?.[0]?.delta?.content ?? json.response ?? "",
+      delta:
+        json.choices?.[0]?.delta?.content ?? json.response ?? geminiText ?? "",
     };
   } catch {
     return {};
@@ -489,6 +497,7 @@ export async function POST(request: Request) {
                 .map((part) => part.text)
                 .join("\n"),
       }));
+      // Gemini는 OpenAI 호환 엔드포인트가 응답하지 않아 네이티브 API를 쓴다.
       const endpoint =
         attempt.provider === "ollama"
           ? "https://ollama.com/v1/chat/completions"
@@ -497,8 +506,40 @@ export async function POST(request: Request) {
             : attempt.provider === "cloudflare"
               ? `https://api.cloudflare.com/client/v4/accounts/${cfAccountId}/ai/run/${attempt.model}`
               : attempt.provider === "gemini"
-                ? "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+                ? `https://generativelanguage.googleapis.com/v1beta/models/${attempt.model}:streamGenerateContent?alt=sse`
                 : "https://openrouter.ai/api/v1/chat/completions";
+      const geminiBody = {
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents: messages.map((m) => {
+          const upstream = toUpstreamMessage(m);
+          const parts: Array<Record<string, unknown>> = [];
+          if (typeof upstream.content === "string") {
+            parts.push({ text: upstream.content });
+          } else {
+            for (const part of upstream.content) {
+              if ("text" in part) {
+                parts.push({ text: part.text });
+              } else {
+                const match = part.image_url.url.match(
+                  /^data:([^;]+);base64,(.+)$/,
+                );
+                if (match) {
+                  parts.push({
+                    inlineData: { mimeType: match[1], data: match[2] },
+                  });
+                }
+              }
+            }
+          }
+          return {
+            role: m.role === "assistant" ? "model" : "user",
+            parts,
+          };
+        }),
+        generationConfig: {
+          thinkingConfig: { thinkingLevel: "low" },
+        },
+      };
       const bearer =
         attempt.provider === "ollama"
           ? ollamaKey
@@ -511,33 +552,41 @@ export async function POST(request: Request) {
                 : apiKey;
       const res = await fetch(endpoint, {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${bearer}`,
-          "Content-Type": "application/json",
-        },
+        headers:
+          attempt.provider === "gemini"
+            ? {
+                "x-goog-api-key": geminiKey ?? "",
+                "Content-Type": "application/json",
+              }
+            : {
+                Authorization: `Bearer ${bearer}`,
+                "Content-Type": "application/json",
+              },
         body: JSON.stringify(
           attempt.provider === "cloudflare"
             ? { messages: textMessages, stream: true, max_tokens: 2048 }
-            : {
-                model: attempt.model,
-                stream: true,
-                messages: upstreamMessages,
-                // Gemini는 기본 thinking이 길어 첫 답변이 늦어지므로 낮춘다.
-                ...(attempt.provider === "gemini"
-                  ? { reasoning_effort: "low" }
-                  : {}),
-              },
+            : attempt.provider === "gemini"
+              ? geminiBody
+              : {
+                  model: attempt.model,
+                  stream: true,
+                  messages: upstreamMessages,
+                },
         ),
         // 클라이언트가 중지하거나 연결을 끊으면 업스트림 요청도 함께 취소한다.
         signal: AbortSignal.any([request.signal, timeout.signal]),
       });
       status = res.status;
       if (!res.ok || !res.body) {
+        const errorText = res.body
+          ? (await res.text().catch(() => "")).slice(0, 300)
+          : "";
         console.warn(
           "모델 호출 실패",
           attempt.provider,
           attempt.model,
           res.status,
+          errorText,
         );
         // OpenRouter 키 문제는 다른 모델로 바꿔도 같으므로 멈춘다.
         // Ollama 키 문제는 OpenRouter 폴백으로 넘어가야 하므로 멈추지 않는다.
