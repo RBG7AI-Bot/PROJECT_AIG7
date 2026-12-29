@@ -291,7 +291,13 @@ export function cloudflareAccountId(): string | undefined {
 }
 
 export function cloudflareApiToken(): string | undefined {
-  return process.env.CLOUDFLARE_API_TOKEN?.trim() || undefined;
+  // Vercel에 오타 이름(LOUDFLARE_API_TOKEN)으로 등록된 경우도 함께 읽는다.
+  // Sensitive 변수는 이름을 바꿀 수 없어 코드에서 흡수한다.
+  return (
+    process.env.CLOUDFLARE_API_TOKEN?.trim() ||
+    process.env.LOUDFLARE_API_TOKEN?.trim() ||
+    undefined
+  );
 }
 
 export function cloudflareModel(): string {
