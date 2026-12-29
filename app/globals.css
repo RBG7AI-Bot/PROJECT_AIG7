@@ -991,3 +991,97 @@ body:has(.admin-shell.wide) {
     max-width: 52vw;
   }
 }
+
+/* 첨부 파일 (이미지·카메라·문서) */
+.composer-wrap {
+  width: 100%;
+  max-width: 760px;
+  margin-left: auto;
+  margin-right: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.composer-wrap .composer {
+  width: calc(100% - 32px);
+}
+.attach-preview {
+  width: calc(100% - 32px);
+  max-width: 728px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px 8px;
+}
+.attach-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 5px 6px 5px 8px;
+  background: var(--soft);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  font-size: 13px;
+}
+.attach-chip img {
+  width: 34px;
+  height: 34px;
+  object-fit: cover;
+  border-radius: 9px;
+}
+.attach-name {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attach-chip button {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-size: 15px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}
+.attach-chip button:hover {
+  background: #e9e9ee;
+}
+.attach-status {
+  color: var(--muted);
+  font-size: 13px;
+}
+.attach-error {
+  color: var(--error);
+  font-size: 13px;
+}
+.bubble-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.bubble-attachments:only-child {
+  margin-bottom: 0;
+}
+.bubble-image {
+  max-width: 220px;
+  max-height: 220px;
+  border-radius: 14px;
+  display: block;
+}
+.file-chip.in-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  font-size: 13px;
+  word-break: break-all;
+}
+.plus-menu button:disabled {
+  opacity: 0.45;
+}

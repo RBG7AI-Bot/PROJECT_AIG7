@@ -10,6 +10,13 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
 import {
+  DOC_ACCEPT,
+  IMAGE_ACCEPT,
+  MAX_ATTACHMENTS,
+  processFiles,
+  type Attachment,
+} from "@/lib/attachments";
+import {
   analyzeSentiment,
   isSentimentModelReady,
   preloadSentimentModel,
@@ -24,6 +31,7 @@ type Message = {
   model?: string;
   rating?: "up" | "down";
   sentiment?: Sentiment | "pending";
+  attachments?: Attachment[];
 };
 
 const SENTIMENT_BADGE: Record<Sentiment["label"], string> = {
@@ -171,6 +179,12 @@ export default function Home() {
   const [plusOpen, setPlusOpen] = useState(false);
   const [listening, setListening] = useState(false);
   const [micSupported, setMicSupported] = useState(false);
+  const [pending, setPending] = useState<Attachment[]>([]);
+  const [attachError, setAttachError] = useState("");
+  const [attaching, setAttaching] = useState(false);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const docInputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -247,14 +261,42 @@ export default function Home() {
 
   useEffect(() => {
     if (!ready || loading) return;
-    try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({ conversations, activeId }),
-      );
-    } catch {
-      // 용량 초과 등으로 저장하지 못해도 대화는 계속할 수 있다.
+    // 기록에는 이미지 원본 대신 썸네일만 남긴다. 문서 텍스트는 후속 질문을 위해
+    // 남기되, 용량이 넘치면 텍스트 → 썸네일 → 오래된 대화 순으로 덜어낸다.
+    const slim = (keepText: boolean, keepThumb: boolean) =>
+      conversations.map((c) => ({
+        ...c,
+        messages: c.messages.map((m) => ({
+          ...m,
+          attachments: m.attachments?.map((a) => ({
+            id: a.id,
+            kind: a.kind,
+            name: a.name,
+            mime: a.mime,
+            thumbUrl: keepThumb ? a.thumbUrl : undefined,
+            text: keepText ? a.text : undefined,
+            truncated: a.truncated,
+          })),
+        })),
+      }));
+    const attempts = [
+      slim(true, true),
+      slim(false, true),
+      slim(false, false),
+      slim(false, false).slice(0, 5),
+    ];
+    for (const attempt of attempts) {
+      try {
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({ conversations: attempt, activeId }),
+        );
+        return;
+      } catch {
+        // 다음 단계로 덜어내며 다시 시도한다.
+      }
     }
+    // 그래도 저장하지 못해도 대화는 계속할 수 있다.
   }, [conversations, activeId, ready, loading]);
 
   useEffect(() => {
@@ -310,7 +352,18 @@ export default function Home() {
           sentiment: sentiment ?? undefined,
           messages: history
             .filter((m) => !m.error)
-            .map(({ role, content }) => ({ role, content })),
+            .map((m) => ({
+              role: m.role,
+              content: m.content,
+              // 이미지는 축소본(없으면 썸네일), 문서는 추출 텍스트를 보낸다.
+              attachments: m.attachments?.map((a) => ({
+                kind: a.kind,
+                name: a.name,
+                dataUrl: a.dataUrl ?? a.thumbUrl,
+                text: a.text,
+                truncated: a.truncated,
+              })),
+            })),
         }),
         signal: controller.signal,
       });
@@ -391,26 +444,48 @@ export default function Home() {
     }
   }
 
-  async function send(text: string) {
+  async function addFiles(fileList: FileList | File[] | null) {
+    const files = fileList ? [...fileList] : [];
+    if (files.length === 0 || attaching) return;
+    setAttaching(true);
+    setAttachError("");
+    try {
+      const { added, errors } = await processFiles(files, pending.length);
+      if (added.length > 0) setPending((prev) => [...prev, ...added]);
+      if (errors.length > 0) setAttachError(errors.join(" "));
+    } finally {
+      setAttaching(false);
+    }
+  }
+
+  async function send(text: string, attachments: Attachment[] = pending) {
     const content = text.trim();
-    if (!content || loading || !active) return;
+    if ((!content && attachments.length === 0) || loading || !active) return;
 
     const id = active.id;
     const history: Message[] = [
       ...active.messages,
-      { role: "user", content, sentiment: "pending" },
+      {
+        role: "user",
+        content,
+        sentiment: content ? "pending" : undefined,
+        attachments: attachments.length > 0 ? attachments : undefined,
+      },
     ];
     const userIndex = history.length - 1;
     if (active.messages.length === 0) {
-      const title = content.length > 24 ? `${content.slice(0, 24)}…` : content;
+      const base = content || attachments[0]?.name || NEW_TITLE;
+      const title = base.length > 24 ? `${base.slice(0, 24)}…` : base;
       updateConversation(id, (c) => ({ ...c, title }));
     }
     setInput("");
+    setPending([]);
+    setAttachError("");
 
     // BERT 감정 분석: 모델이 준비돼 있으면 답변 톤에 반영할 수 있게
     // 짧게 기다리고, 아직이면 채팅을 막지 않고 배지만 나중에 채운다.
     let sentiment: Sentiment | null = null;
-    if (isSentimentModelReady()) {
+    if (content && isSentimentModelReady()) {
       sentiment = await analyzeSentiment(content, { timeoutMs: 1500 });
     }
     const applySentiment = (result: Sentiment | null) =>
@@ -423,7 +498,7 @@ export default function Home() {
     if (sentiment) {
       // requestReply가 history로 화면을 다시 그리므로 거기에도 반영한다.
       history[userIndex] = { ...history[userIndex], sentiment };
-    } else {
+    } else if (content) {
       void analyzeSentiment(content, { waitForLoad: true }).then(
         applySentiment,
       );
@@ -613,7 +688,7 @@ export default function Home() {
                   <button
                     type="button"
                     key={example}
-                    onClick={() => send(example)}
+                    onClick={() => send(example, [])}
                   >
                     {example}
                   </button>
@@ -636,7 +711,28 @@ export default function Home() {
                   }`}
                 >
                   {m.role === "user" ? (
-                    m.content
+                    <>
+                      {m.attachments && m.attachments.length > 0 && (
+                        <span className="bubble-attachments">
+                          {m.attachments.map((a) =>
+                            a.kind === "image" && (a.thumbUrl ?? a.dataUrl) ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                key={a.id}
+                                src={a.thumbUrl ?? a.dataUrl}
+                                alt={a.name}
+                                className="bubble-image"
+                              />
+                            ) : (
+                              <span key={a.id} className="file-chip in-bubble">
+                                {a.kind === "image" ? "🖼" : "📄"} {a.name}
+                              </span>
+                            ),
+                          )}
+                        </span>
+                      )}
+                      {m.content}
+                    </>
                   ) : writing && !m.content ? (
                     <span className="typing" aria-label="답변 작성 중">
                       <span />
@@ -708,6 +804,76 @@ export default function Home() {
           })}
         </div>
 
+        <div className="composer-wrap">
+          {(pending.length > 0 || attachError || attaching) && (
+            <div className="attach-preview">
+              {pending.map((a) => (
+                <span key={a.id} className="attach-chip">
+                  {a.kind === "image" && a.thumbUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={a.thumbUrl} alt={a.name} />
+                  ) : (
+                    <span aria-hidden="true">📄</span>
+                  )}
+                  <span className="attach-name">
+                    {a.name}
+                    {a.truncated ? " (앞부분만)" : ""}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`${a.name} 첨부 취소`}
+                    onClick={() =>
+                      setPending((prev) => prev.filter((x) => x.id !== a.id))
+                    }
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+              {attaching && <span className="attach-status">파일 읽는 중…</span>}
+              {attachError && (
+                <span className="attach-error" role="alert">
+                  {attachError}
+                </span>
+              )}
+            </div>
+          )}
+          <input
+            ref={imageInputRef}
+            type="file"
+            accept={IMAGE_ACCEPT}
+            multiple
+            hidden
+            aria-label="사진 또는 이미지 업로드"
+            onChange={(e) => {
+              void addFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
+          <input
+            ref={cameraInputRef}
+            type="file"
+            accept={IMAGE_ACCEPT}
+            capture="environment"
+            hidden
+            aria-label="카메라로 찍기"
+            onChange={(e) => {
+              void addFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
+          <input
+            ref={docInputRef}
+            type="file"
+            accept={DOC_ACCEPT}
+            multiple
+            hidden
+            aria-label="문서 업로드"
+            onChange={(e) => {
+              void addFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
         <form
           className="composer"
           onSubmit={(e) => {
@@ -727,6 +893,39 @@ export default function Home() {
             </button>
             {plusOpen && (
               <div className="plus-menu" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={pending.length >= MAX_ATTACHMENTS}
+                  onClick={() => {
+                    setPlusOpen(false);
+                    imageInputRef.current?.click();
+                  }}
+                >
+                  🖼 사진/이미지 업로드
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={pending.length >= MAX_ATTACHMENTS}
+                  onClick={() => {
+                    setPlusOpen(false);
+                    cameraInputRef.current?.click();
+                  }}
+                >
+                  📷 카메라로 찍기
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={pending.length >= MAX_ATTACHMENTS}
+                  onClick={() => {
+                    setPlusOpen(false);
+                    docInputRef.current?.click();
+                  }}
+                >
+                  📄 문서 업로드
+                </button>
                 <button
                   type="button"
                   role="menuitem"
@@ -755,7 +954,17 @@ export default function Home() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="메시지를 입력하세요"
+            onPaste={(e) => {
+              if (e.clipboardData.files.length > 0) {
+                e.preventDefault();
+                void addFiles(e.clipboardData.files);
+              }
+            }}
+            placeholder={
+              pending.length > 0
+                ? "첨부에 대해 물어보세요 (비워도 돼요)"
+                : "메시지를 입력하세요"
+            }
             rows={1}
             maxLength={MAX_INPUT_CHARS}
             aria-label="메시지 입력"
@@ -785,13 +994,18 @@ export default function Home() {
               key="send"
               type="submit"
               className="send-button"
-              disabled={!ready || input.trim().length === 0}
+              disabled={
+                !ready ||
+                attaching ||
+                (input.trim().length === 0 && pending.length === 0)
+              }
               aria-label="보내기"
             >
               ↑
             </button>
           )}
         </form>
+        </div>
 
         <footer className="chat-footer">
           AI 답변은 부정확할 수 있습니다. 중요한 내용은 꼭 확인하세요. 서비스

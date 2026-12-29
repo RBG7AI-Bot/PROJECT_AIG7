@@ -158,6 +158,8 @@ export type ChatLog = {
   sentiment: string | null;
   fallback: boolean;
   error: boolean;
+  /** 첨부 종류와 파일 이름만 기록한다. 파일 내용·이미지 데이터는 저장하지 않는다. */
+  attachments?: Array<{ kind: string; name: string }>;
 };
 
 function kstDate(date = new Date()): string {

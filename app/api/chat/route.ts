@@ -8,9 +8,29 @@ import {
   ollamaApiKey,
 } from "@/lib/server";
 
+type AttachmentInput = {
+  kind?: string;
+  name?: string;
+  dataUrl?: string;
+  text?: string;
+  truncated?: boolean;
+};
+
 type ChatMessage = {
   role: "user" | "assistant";
   content: string;
+  attachments?: AttachmentInput[];
+};
+
+// 검증이 끝난 첨부. 이미지는 data URL, 문서는 추출된 텍스트만 남긴다.
+type CleanAttachment =
+  | { kind: "image"; name: string; dataUrl: string }
+  | { kind: "document"; name: string; text: string; truncated: boolean };
+
+type CleanMessage = {
+  role: "user" | "assistant";
+  content: string;
+  attachments: CleanAttachment[];
 };
 
 const SYSTEM_PROMPT =
@@ -38,6 +58,26 @@ const MAX_USER_CHARS = 4000;
 const MAX_HISTORY = 20;
 // 한 질문에 시도할 모델 수와 모델별 응답 대기 시간.
 const MAX_ATTEMPTS = 3;
+// 첨부 제한. 클라이언트(lib/attachments.ts)와 맞추고 서버에서도 다시 검사한다.
+const MAX_ATTACHMENTS_PER_MESSAGE = 4;
+const MAX_IMAGE_DATA_URL_CHARS = 2_600_000;
+const MAX_DOC_CHARS = 32_000;
+const MAX_TOTAL_DOC_CHARS = 70_000;
+const IMAGE_DATA_URL_RE =
+  /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+// 이미지를 볼 수 있는 무료 모델. 기본 모델(z-ai/glm-5.3:free)은 텍스트 전용이라
+// 이미지가 첨부되면 이 목록으로만 보낸다. (OpenRouter 모델 목록에서 확인)
+const VISION_MODELS = [
+  "google/gemma-4-31b-it:free",
+  "google/gemma-4-26b-a4b-it:free",
+  "nvidia/nemotron-3.5-super-vl:free",
+  "openrouter/free",
+];
+const VISION_CAPABLE = new Set([
+  ...VISION_MODELS,
+  "particle-ai/particle-1:free",
+  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+]);
 const ATTEMPT_TIMEOUT_MS = 20_000;
 
 function textStreamResponse(
@@ -87,6 +127,92 @@ type ChatRequest = {
   sentiment?: { label?: string; score?: number };
 } | null;
 
+
+// 첨부를 검사해 안전한 형태만 남긴다. 문제가 있으면 한국어 오류 문구를 돌려준다.
+function cleanAttachments(
+  raw: AttachmentInput[] | undefined,
+): { attachments: CleanAttachment[] } | { error: string } {
+  if (!Array.isArray(raw) || raw.length === 0) return { attachments: [] };
+  if (raw.length > MAX_ATTACHMENTS_PER_MESSAGE) {
+    return {
+      error: `파일은 한 번에 ${MAX_ATTACHMENTS_PER_MESSAGE}개까지 첨부할 수 있어요.`,
+    };
+  }
+  const attachments: CleanAttachment[] = [];
+  let docChars = 0;
+  for (const item of raw) {
+    const name = String(item?.name ?? "첨부 파일").slice(0, 120);
+    if (item?.kind === "image") {
+      const dataUrl = typeof item.dataUrl === "string" ? item.dataUrl : "";
+      if (
+        dataUrl.length > MAX_IMAGE_DATA_URL_CHARS ||
+        !IMAGE_DATA_URL_RE.test(dataUrl)
+      ) {
+        return { error: "이미지 형식이 올바르지 않거나 너무 커요." };
+      }
+      attachments.push({ kind: "image", name, dataUrl });
+    } else if (item?.kind === "document") {
+      const text = typeof item.text === "string" ? item.text : "";
+      if (!text.trim()) {
+        return { error: `'${name}' 문서 내용이 비어 있어요.` };
+      }
+      if (text.length > MAX_DOC_CHARS) {
+        return { error: `'${name}' 문서가 너무 길어요.` };
+      }
+      docChars += text.length;
+      if (docChars > MAX_TOTAL_DOC_CHARS) {
+        return { error: "첨부 문서 전체 분량이 너무 많아요." };
+      }
+      attachments.push({
+        kind: "document",
+        name,
+        text,
+        truncated: Boolean(item.truncated),
+      });
+    } else {
+      return { error: "지원하지 않는 첨부 형식이에요." };
+    }
+  }
+  return { attachments };
+}
+
+// 업스트림(OpenRouter/Ollama)에 보낼 메시지 형태로 바꾼다.
+// 문서 텍스트는 본문에 붙이고, 이미지는 image_url 파트로 넣는다.
+function toUpstreamMessage(message: CleanMessage) {
+  const docBlocks = message.attachments
+    .filter(
+      (a): a is Extract<CleanAttachment, { kind: "document" }> =>
+        a.kind === "document",
+    )
+    .map(
+      (a) =>
+        `[첨부 문서: ${a.name}]\n${a.text}${
+          a.truncated ? "\n(문서가 길어 앞부분만 포함됐습니다.)" : ""
+        }\n[/첨부 문서]`,
+    );
+  const images = message.attachments.filter(
+    (a): a is Extract<CleanAttachment, { kind: "image" }> =>
+      a.kind === "image",
+  );
+  const text = [message.content, ...docBlocks].filter(Boolean).join("\n\n");
+  if (images.length === 0) {
+    return { role: message.role, content: text };
+  }
+  return {
+    role: message.role,
+    content: [
+      {
+        type: "text",
+        text: text || "첨부한 이미지를 살펴보고 설명해주세요.",
+      },
+      ...images.map((a) => ({
+        type: "image_url",
+        image_url: { url: a.dataUrl },
+      })),
+    ],
+  };
+}
+
 export async function POST(request: Request) {
   if (await isRateLimited(request, "chat")) {
     return NextResponse.json(
@@ -105,18 +231,45 @@ export async function POST(request: Request) {
     );
   }
 
-  const messages = Array.isArray(body?.messages)
+  const rawMessages = Array.isArray(body?.messages)
     ? body.messages
         .filter(
           (m) =>
             m &&
             (m.role === "user" || m.role === "assistant") &&
             typeof m.content === "string" &&
-            m.content.trim().length > 0,
+            (m.content.trim().length > 0 ||
+              (Array.isArray(m.attachments) && m.attachments.length > 0)),
         )
-        .map(({ role, content }) => ({ role, content }))
         .slice(-MAX_HISTORY)
     : [];
+
+  const messages: CleanMessage[] = [];
+  for (const m of rawMessages) {
+    // 첨부는 사용자 메시지에만 허용한다.
+    const cleaned = cleanAttachments(
+      m.role === "user" ? m.attachments : undefined,
+    );
+    if ("error" in cleaned) {
+      return NextResponse.json({ error: cleaned.error }, { status: 400 });
+    }
+    messages.push({
+      role: m.role,
+      content: m.content,
+      attachments: cleaned.attachments,
+    });
+  }
+  const latestAttachments =
+    [...messages].reverse().find((m) => m.role === "user")?.attachments ??
+    [];
+  // 이전 대화의 이미지까지 포함해, 이미지가 하나라도 있으면 비전 모델로 보낸다.
+  const hasImages = messages.some((m) =>
+    m.attachments.some((a) => a.kind === "image"),
+  );
+  const attachmentMeta = latestAttachments.map((a) => ({
+    kind: a.kind,
+    name: a.name,
+  }));
 
   if (messages.length === 0) {
     return NextResponse.json(
@@ -159,6 +312,7 @@ export async function POST(request: Request) {
         sentiment: sentimentLabel,
         fallback: false,
         error: false,
+        attachments: attachmentMeta,
       }),
     );
     return textStreamResponse(singleChunkStream(DEMO_REPLY));
@@ -168,7 +322,7 @@ export async function POST(request: Request) {
   // 키가 없거나 검색이 실패하면 null이라 검색 없이 답한다.
   // 관리자 설정(기본 모델·시스템 프롬프트)도 함께 읽는다. 저장소가 없으면 빈 값이다.
   const [searchContext, settings] = await Promise.all([
-    latestUserMessage
+    latestUserMessage?.content.trim()
       ? buildNaverSearchContext(latestUserMessage.content)
       : Promise.resolve(null),
     getSettings(),
@@ -200,20 +354,51 @@ export async function POST(request: Request) {
   );
   type Attempt = { provider: "openrouter" | "ollama"; model: string };
   const attempts: Attempt[] = [];
-  if (selected.startsWith(OLLAMA_PREFIX) && ollamaKey) {
+  if (hasImages && !apiKey) {
+    // 이미지는 OpenRouter 비전 모델로만 처리한다. 키가 없으면 솔직히 알린다.
+    after(() =>
+      logChat({
+        user: latestUserMessage?.content ?? "",
+        reply: "",
+        selectedModel: selected,
+        usedModel: selected,
+        sentiment: sentimentLabel,
+        fallback: false,
+        error: true,
+        attachments: attachmentMeta,
+      }),
+    );
+    return NextResponse.json(
+      {
+        error:
+          "이미지 분석은 OpenRouter 키가 등록돼 있어야 사용할 수 있어요.",
+      },
+      { status: 502 },
+    );
+  }
+  if (!hasImages && selected.startsWith(OLLAMA_PREFIX) && ollamaKey) {
     attempts.push({
       provider: "ollama",
       model: selected.slice(OLLAMA_PREFIX.length),
     });
   }
   if (apiKey) {
-    const candidates = [
-      ...new Set([
-        ...(selected.startsWith(OLLAMA_PREFIX) ? [] : [selected]),
-        "openrouter/free",
-        ...openRouterModels,
-      ]),
-    ];
+    // 이미지가 있으면 이미지를 볼 수 있는 모델로만 시도한다.
+    // 텍스트 전용 모델로 보내면 이미지를 무시한 답변이 나오기 때문이다.
+    const candidates = hasImages
+      ? [
+          ...new Set([
+            ...(VISION_CAPABLE.has(selected) ? [selected] : []),
+            ...VISION_MODELS,
+          ]),
+        ]
+      : [
+          ...new Set([
+            ...(selected.startsWith(OLLAMA_PREFIX) ? [] : [selected]),
+            "openrouter/free",
+            ...openRouterModels,
+          ]),
+        ];
     for (const model of candidates) {
       attempts.push({ provider: "openrouter", model });
     }
@@ -222,7 +407,7 @@ export async function POST(request: Request) {
   let upstream: Response | undefined;
   let usedModel = selected;
   let status = 0;
-  for (const attempt of attempts.slice(0, MAX_ATTEMPTS)) {
+  for (const attempt of attempts.slice(0, hasImages ? 4 : MAX_ATTEMPTS)) {
     // 대기 시간 제한은 응답 헤더를 받을 때까지만 적용한다.
     const timeout = new AbortController();
     const timer = setTimeout(() => timeout.abort(), ATTEMPT_TIMEOUT_MS);
@@ -242,7 +427,10 @@ export async function POST(request: Request) {
           body: JSON.stringify({
             model: attempt.model,
             stream: true,
-            messages: [{ role: "system", content: systemPrompt }, ...messages],
+            messages: [
+              { role: "system", content: systemPrompt },
+              ...messages.map(toUpstreamMessage),
+            ],
           }),
           // 클라이언트가 중지하거나 연결을 끊으면 업스트림 요청도 함께 취소한다.
           signal: AbortSignal.any([request.signal, timeout.signal]),
@@ -284,6 +472,7 @@ export async function POST(request: Request) {
         sentiment: sentimentLabel,
         fallback: false,
         error: true,
+        attachments: attachmentMeta,
       }),
     );
     // 업스트림 오류 본문은 키 등 민감 정보가 섞일 수 있어 그대로 노출하지 않는다.
@@ -338,6 +527,7 @@ export async function POST(request: Request) {
             sentiment: sentimentLabel,
             fallback: usedModel !== selected,
             error: false,
+            attachments: attachmentMeta,
           }),
         );
       } catch (err) {
@@ -350,6 +540,7 @@ export async function POST(request: Request) {
             sentiment: sentimentLabel,
             fallback: usedModel !== selected,
             error: true,
+            attachments: attachmentMeta,
           }),
         );
         // 중간에 끊기면 클라이언트가 오류로 알 수 있게 스트림을 실패 처리한다.

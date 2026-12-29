@@ -12,6 +12,7 @@ type ChatLog = {
   sentiment: string | null;
   fallback: boolean;
   error: boolean;
+  attachments?: Array<{ kind: string; name: string }>;
 };
 
 type AdminData = {
@@ -390,6 +391,11 @@ export default function AdminPage() {
                     </span>
                   )}
                   {log.fallback && <span>자동 전환</span>}
+                  {log.attachments?.map((a, i) => (
+                    <span key={i}>
+                      {a.kind === "image" ? "🖼" : "📄"} {a.name}
+                    </span>
+                  ))}
                   {log.error && <span className="admin-error">오류</span>}
                   <button
                     className="admin-button small danger"
