@@ -1578,3 +1578,63 @@ a.text-button {
 .chat-footer {
   padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
 }
+
+/* 뮤즈 스타일 상단 플로팅: 원형 아바타 + 이름 알약, 뒤로는
+   프로스티드 그라데이션 배경이라 스크롤 텍스트가 흐릿하게 사라진다. */
+.chat-header {
+  /* 아바타(64px)+이름 알약 아래에 메뉴·새 대화 버튼이 오도록 */
+  padding-top: calc(118px + env(safe-area-inset-top, 0px));
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.97) 0%,
+    rgba(255, 255, 255, 0.92) 62%,
+    rgba(255, 255, 255, 0.78) 100%
+  );
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  backdrop-filter: blur(18px) saturate(1.5);
+  border-bottom: none;
+  box-shadow: none;
+}
+.chat-header::after {
+  /* 헤더 아래로 이어지는 페이드 구간: 텍스트가 경계에서 뚝 끊기지 않고
+     흐릿하게 사라지게 한다. */
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 30px;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.78),
+    rgba(255, 255, 255, 0)
+  );
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  -webkit-mask-image: linear-gradient(to bottom, #000, transparent);
+  mask-image: linear-gradient(to bottom, #000, transparent);
+}
+.mascot-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: max-content;
+  height: auto;
+}
+.mascot-name {
+  padding: 3px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.82);
+  -webkit-backdrop-filter: blur(12px) saturate(1.5);
+  backdrop-filter: blur(12px) saturate(1.5);
+  border: 1px solid rgba(230, 230, 234, 0.9);
+  box-shadow: 0 4px 14px rgba(23, 23, 28, 0.1);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+  pointer-events: none;
+  user-select: none;
+}

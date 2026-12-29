@@ -599,6 +599,9 @@ function FloatingMascot({ mood }: { mood: MascotMood }) {
           <MascotFace mood={displayMood} />
         </span>
       </button>
+      <span className="mascot-name" aria-hidden="true">
+        꼼꼼이
+      </span>
       <button
         type="button"
         className="mascot-hide"
