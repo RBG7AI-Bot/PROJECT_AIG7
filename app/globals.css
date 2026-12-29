@@ -3445,3 +3445,18 @@ html[data-theme="dark"] .admin-modal-close:hover { background: #393939; }
 html[data-theme="dark"] .admin-badge { color: #d0e2ff; }
 html[data-theme="dark"] .admin-badge.neutral { background: #393939; color: #f4f4f4; }
 html[data-theme="dark"] .admin-delete-button:hover { background: rgba(218, 30, 40, 0.25); color: #ffb3b8; }
+
+/* 시간대 소품 (해·달·커피·밥그릇·별·정각 축하) */
+.mascot-prop { animation: mascot-prop-float 3.2s ease-in-out infinite; }
+.mascot-steam { animation: mascot-steam-rise 1.8s ease-in-out infinite alternate; }
+@keyframes mascot-prop-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-1.6px); }
+}
+@keyframes mascot-steam-rise {
+  from { opacity: 0.35; transform: translateY(0.8px); }
+  to { opacity: 1; transform: translateY(-0.8px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mascot-prop, .mascot-steam { animation: none !important; }
+}

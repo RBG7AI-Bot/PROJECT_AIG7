@@ -256,9 +256,57 @@ const MASCOT_IDLE_VARIANTS: MascotMood[] = [
   "idle", "idle", "idle", "idle", "curious", "happy", "sleepy", "wink",
 ];
 
+// 방문자 기기의 현지 시간에 맞춘 꼼꼼이의 시간대별 모습.
+// moods는 가중치 배열이라 자주 나올 표정을 여러 번 적는다.
+type MascotProp = "sun" | "moon" | "coffee" | "bowl" | "star" | "party";
+type MascotTimeScene = {
+  key: string;
+  status: string;
+  moods: MascotMood[];
+  phrases: string[];
+  prop: MascotProp;
+};
+
+function mascotTimeScene(now: Date): MascotTimeScene {
+  const hour = now.getHours();
+  // 정각 2분 동안은 시간대와 상관없이 축하 모드.
+  if (now.getMinutes() < 2) {
+    return {
+      key: `hour-${hour}`,
+      status: `${hour}시 정각! 땡땡!`,
+      moods: ["excited", "excited", "happy", "wink"],
+      phrases: [`${hour}시 정각이다! 땡땡!`, "정각 축하 점프!", "새로운 한 시간 시작!"],
+      prop: "party",
+    };
+  }
+  if (hour === 0)
+    return { key: "midnight", status: "자정의 꼼꼼이", moods: ["curious", "curious", "surprised", "sleepy", "idle"], phrases: ["자정이다… 뭔가 반짝여.", "쉿, 자정의 비밀이야.", "오늘도 수고했어."], prop: "star" };
+  if (hour < 5)
+    return { key: "deep-night", status: "쿨쿨 졸린 새벽", moods: ["sleepy", "sleepy", "sleepy", "idle", "curious"], phrases: ["새벽엔 조용히… Zzz", "하암… 아직 안 자?", "꿈속에서도 말랑해."], prop: "moon" };
+  if (hour < 7)
+    return { key: "dawn", status: "기지개 켜는 아침", moods: ["sleepy", "happy", "happy", "determined", "idle"], phrases: ["기지개 쭉! 해가 떠올라.", "하암, 그래도 상쾌해!", "오늘은 어떤 하루일까?"], prop: "sun" };
+  if (hour < 9)
+    return { key: "morning", status: "상쾌한 아침", moods: ["happy", "happy", "determined", "idle", "wink"], phrases: ["좋은 아침! 말랑하게 시작하자.", "아침 햇살 충전 완료!", "오늘도 열심히 도와줄게!"], prop: "sun" };
+  if (hour < 11)
+    return { key: "forenoon", status: "열심히 도와줄 준비 완료", moods: ["determined", "determined", "curious", "idle", "happy"], phrases: ["집중 모드 켜는 중!", "오전엔 머리가 말랑말랑 잘 돌아가.", "뭐부터 해볼까?"], prop: "coffee" };
+  if (hour < 14)
+    return { key: "lunch", status: "배고픈 점심시간", moods: ["excited", "happy", "happy", "curious", "idle"], phrases: ["점심시간! 배에서 꼬르륵.", "오늘 점심 뭐 먹어?", "맛있는 거 먹고 힘내자!"], prop: "bowl" };
+  if (hour < 17)
+    return { key: "afternoon", status: "커피로 충전 중", moods: ["sleepy", "sleepy", "idle", "curious", "happy"], phrases: ["식곤증이… 커피 한 모금.", "오후엔 살짝 졸려.", "커피 마시고 다시 말랑!"], prop: "coffee" };
+  if (hour < 19)
+    return { key: "evening", status: "포근한 저녁", moods: ["happy", "wink", "idle", "happy", "curious"], phrases: ["노을처럼 말랑한 저녁이야.", "오늘 하루 어땠어?", "저녁엔 천천히 얘기하자."], prop: "sun" };
+  if (hour < 22)
+    return { key: "night", status: "별 보는 저녁", moods: ["curious", "happy", "idle", "wink", "happy"], phrases: ["별이 하나둘 켜지고 있어.", "저녁 얘기 나눠볼까?", "밤하늘도 말랑해 보여."], prop: "moon" };
+  return { key: "late-night", status: "졸린 밤", moods: ["sleepy", "sleepy", "idle", "happy", "curious"], phrases: ["하암… 잘 시간이 가까워져.", "오늘도 고생했어.", "조금만 더 얘기하고 자자."], prop: "moon" };
+}
+
+function pickMascotMood(moods: MascotMood[]): MascotMood {
+  return moods[Math.floor(Math.random() * moods.length)];
+}
+
 const MASCOT_HIDDEN_KEY = "aig7-mascot-hidden";
 
-function MascotFace({ mood }: { mood: MascotMood }) {
+function MascotFace({ mood, prop }: { mood: MascotMood; prop?: MascotProp }) {
   const ink = "#2f6f9f";
   const eyes: Record<MascotMood, React.ReactNode> = {
     idle: <path className="mascot-eyes" d="M23 36v2.4M41 36v2.4" strokeWidth="4" />,
@@ -416,6 +464,41 @@ function MascotFace({ mood }: { mood: MascotMood }) {
           </g>
         )}
       </g>
+      {/* 시간대 소품: 해·달·커피·밥그릇·별·정각 축하 */}
+      {prop === "sun" && (
+        <g className="mascot-prop" stroke="#e8a93d" strokeWidth="2">
+          <circle cx="53" cy="12" r="4.5" fill="#ffd166" />
+          <path d="M53 4v2.4M53 17.6V20M45 12h2.4M58.6 12H61M47.4 6.4l1.7 1.7M56.9 15.9l1.7 1.7M58.6 6.4l-1.7 1.7M49.1 15.9l-1.7 1.7" />
+        </g>
+      )}
+      {prop === "moon" && (
+        <path className="mascot-prop" d="M56 5a7.5 7.5 0 1 0 3.5 13A9 9 0 0 1 56 5z" fill="#ffe9a8" stroke="#e8c15a" strokeWidth="1.8" />
+      )}
+      {prop === "star" && (
+        <path className="mascot-prop mascot-sparkle" d="M54 4l1.7 4.3L60 10l-4.3 1.7L54 16l-1.7-4.3L48 10l4.3-1.7z" fill="#ffd166" stroke="#e8a93d" strokeWidth="1.4" />
+      )}
+      {prop === "coffee" && (
+        <g className="mascot-prop" stroke="#8a5a3b" strokeWidth="2">
+          <path d="M47 46h11l-1.2 8H48.2z" fill="#ffffff" />
+          <path d="M58 48h1.6a2.6 2.6 0 0 1 0 5.2H57" fill="none" />
+          <path className="mascot-steam" d="M50.5 42q1.4-2 0-4M54.5 42q1.4-2 0-4" stroke="#b08968" strokeWidth="1.8" />
+        </g>
+      )}
+      {prop === "bowl" && (
+        <g className="mascot-prop" stroke="#c45b4a" strokeWidth="2">
+          <path d="M45 48h16a8 8 0 0 1-16 0z" fill="#ffb59e" />
+          <path d="M47 45q6-4 12 0" fill="#ffffff" />
+          <path className="mascot-steam" d="M50 41q1.4-2 0-4M55 41q1.4-2 0-4" stroke="#d99a86" strokeWidth="1.8" />
+        </g>
+      )}
+      {prop === "party" && (
+        <g className="mascot-prop" strokeWidth="2.2">
+          <path d="M8 12l3 3M14 6l1 4M56 8l-3 3M50 4l-1 4" stroke="#fa383e" />
+          <circle cx="10" cy="22" r="1.8" fill="#42b72a" stroke="none" />
+          <circle cx="55" cy="20" r="1.8" fill="#0064e0" stroke="none" />
+          <circle cx="32" cy="4" r="1.8" fill="#ffd166" stroke="none" />
+        </g>
+      )}
     </svg>
   );
 }
@@ -437,21 +520,59 @@ function FloatingMascot({
   const [idleVariant, setIdleVariant] = useState<MascotMood>("idle");
   const [tapMood, setTapMood] = useState<MascotMood | null>(null);
   const [longWait, setLongWait] = useState(false);
+  // 서버/클라이언트 시간 차이로 인한 hydration 불일치를 피하려고
+  // 첫 렌더에서는 비워 두고 마운트 후 기기 시간으로 채운다.
+  const [timeScene, setTimeScene] = useState<MascotTimeScene | null>(null);
+  const celebratedHourRef = useRef<string>("");
+  const phraseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTapRef = useRef(0);
   const tapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // 가만히 있을 때 가끔 표정이 바뀐다.
+  // 기기 현지 시간을 주기적으로 확인해 시간대가 바뀌면 모습도 바꾼다.
+  useEffect(() => {
+    const update = () => setTimeScene(mascotTimeScene(new Date()));
+    update();
+    const id = setInterval(update, 20000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, []);
+
+  // 시간대가 바뀌면 그 시간대 표정으로 바로 갈아탄다.
+  useEffect(() => {
+    if (timeScene) setIdleVariant(pickMascotMood(timeScene.moods));
+  }, [timeScene?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 정각이 되면 한 번만 축하 점프 + 한마디 (다른 상태 중이면 방해하지 않는다).
+  useEffect(() => {
+    if (!timeScene || !timeScene.key.startsWith("hour-")) return;
+    if (celebratedHourRef.current === timeScene.key) return;
+    celebratedHourRef.current = timeScene.key;
+    if (mood !== "idle") return;
+    setJumpKey((k) => k + 1);
+    setBigJump(true);
+    setPhrase(timeScene.phrases[0]);
+    if (phraseTimerRef.current) clearTimeout(phraseTimerRef.current);
+    phraseTimerRef.current = setTimeout(() => setPhrase(""), 3600);
+  }, [timeScene, mood]);
+
+  // 가만히 있을 때 가끔 표정이 바뀐다. 시간대 표정이 주로 나오고,
+  // 가끔은 기본 표정 풀에서도 하나 섞인다.
   useEffect(() => {
     if (mood !== "idle") return;
     const id = setInterval(() => {
       setIdleVariant(
-        MASCOT_IDLE_VARIANTS[
-          Math.floor(Math.random() * MASCOT_IDLE_VARIANTS.length)
-        ],
+        timeScene && Math.random() < 0.78
+          ? pickMascotMood(timeScene.moods)
+          : MASCOT_IDLE_VARIANTS[
+              Math.floor(Math.random() * MASCOT_IDLE_VARIANTS.length)
+            ],
       );
     }, 6500);
     return () => clearInterval(id);
-  }, [mood]);
+  }, [mood, timeScene]);
 
   // 답변이 오래 걸리면 어지러운 표정으로 바뀐다.
   useEffect(() => {
@@ -470,8 +591,6 @@ function FloatingMascot({
       : mood === "idle"
         ? idleVariant
         : mood);
-  const phraseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   useEffect(
     () => () => {
       if (phraseTimerRef.current) clearTimeout(phraseTimerRef.current);
@@ -490,7 +609,15 @@ function FloatingMascot({
     setBigJump(isDouble);
     const tap = isDouble
       ? { mood: "excited" as MascotMood, phrase: "와아! 높이 뛰었다!" }
-      : MASCOT_TAPS[Math.floor(Math.random() * MASCOT_TAPS.length)];
+      : timeScene && Math.random() < 0.5
+        ? {
+            mood: pickMascotMood(timeScene.moods),
+            phrase:
+              timeScene.phrases[
+                Math.floor(Math.random() * timeScene.phrases.length)
+              ],
+          }
+        : MASCOT_TAPS[Math.floor(Math.random() * MASCOT_TAPS.length)];
     setTapMood(tap.mood);
     setPhrase(tap.phrase);
     if (phraseTimerRef.current) clearTimeout(phraseTimerRef.current);
@@ -527,13 +654,13 @@ function FloatingMascot({
           data-mood={displayMood}
           className={`mascot-bob${jumpKey ? (bigJump ? " big-jump" : " jump") : ""}`}
         >
-          <MascotFace mood={displayMood} />
+          <MascotFace mood={displayMood} prop={mood === "idle" ? timeScene?.prop : undefined} />
         </span>
       </button>
       <span className="mascot-name">
         <strong>꼼꼼이</strong>
         <span className="mascot-status" role="status">
-          {phrase || status}
+          {phrase || (mood === "idle" && timeScene ? timeScene.status : status)}
         </span>
       </span>
     </div>
