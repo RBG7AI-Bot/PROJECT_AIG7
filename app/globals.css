@@ -1299,7 +1299,7 @@ a.text-button {
   height: 64px;
   padding: 7px;
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 78%, rgba(168, 216, 242, 0.35), rgba(255, 255, 255, 0.94) 72%);
+  background: transparent;
   border: 1px solid var(--border);
   box-shadow: 0 8px 22px rgba(23, 23, 28, 0.14);
   color: var(--text);
@@ -1538,8 +1538,6 @@ a.text-button {
   z-index: 13;
   flex-shrink: 0;
   background: rgba(255, 255, 255, 0.94);
-  -webkit-backdrop-filter: blur(14px) saturate(1.4);
-  backdrop-filter: blur(14px) saturate(1.4);
   border-bottom: 1px solid var(--border);
   box-shadow: 0 6px 18px rgba(23, 23, 28, 0.05);
 }
@@ -1550,7 +1548,7 @@ a.text-button {
 }
 .mascot-button {
   /* 반투명 그라데이션을 불투명 배경으로: 뒤 텍스트가 비치지 않게 */
-  background: radial-gradient(circle at 50% 78%, #d9eefb, #ffffff 72%);
+  background: transparent;
 }
 .mascot-restore {
   background: #ffffff;
@@ -1564,8 +1562,6 @@ a.text-button {
   width: 100%;
   max-width: none;
   background: rgba(255, 255, 255, 0.94);
-  -webkit-backdrop-filter: blur(14px) saturate(1.4);
-  backdrop-filter: blur(14px) saturate(1.4);
 }
 .composer-wrap .composer {
   max-width: 728px;
@@ -1590,8 +1586,6 @@ a.text-button {
     rgba(255, 255, 255, 0.92) 62%,
     rgba(255, 255, 255, 0.78) 100%
   );
-  -webkit-backdrop-filter: blur(18px) saturate(1.5);
-  backdrop-filter: blur(18px) saturate(1.5);
   border-bottom: none;
   box-shadow: none;
 }
@@ -1610,8 +1604,6 @@ a.text-button {
     rgba(255, 255, 255, 0.78),
     rgba(255, 255, 255, 0)
   );
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
   -webkit-mask-image: linear-gradient(to bottom, #000, transparent);
   mask-image: linear-gradient(to bottom, #000, transparent);
 }
@@ -1627,8 +1619,6 @@ a.text-button {
   padding: 3px 14px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.82);
-  -webkit-backdrop-filter: blur(12px) saturate(1.5);
-  backdrop-filter: blur(12px) saturate(1.5);
   border: 1px solid rgba(230, 230, 234, 0.9);
   box-shadow: 0 4px 14px rgba(23, 23, 28, 0.1);
   color: var(--text);
@@ -1756,8 +1746,6 @@ a.text-button {
   min-height: calc(58px + env(safe-area-inset-top, 0px));
   padding: calc(7px + env(safe-area-inset-top, 0px)) 14px 7px;
   background: #ffffff;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
   border-bottom: 1px solid var(--border);
   box-shadow: none;
 }
@@ -1811,8 +1799,6 @@ a.text-button {
 .mascot-name {
   padding: 2px 10px;
   background: var(--soft);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
   border: 1px solid var(--border);
   box-shadow: none;
   font-size: 12.5px;
@@ -1866,8 +1852,6 @@ a.text-button {
 .composer-wrap,
 .chat-footer {
   background: #ffffff;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 html,
 body {
@@ -1992,7 +1976,7 @@ body {
 }
 .mascot-button .mascot-face,
 .mascot-restore .mascot-face {
-  filter: drop-shadow(0 3px 5px rgba(90, 160, 205, 0.35));
+  filter: none;
 }
 
 /* 헤더 영역 완전 예약: 마스코트+이름 알약까지 헤더 안에 들어가고,
@@ -2022,4 +2006,115 @@ body {
 .chat-shell.keyboard-open .message-list {
   padding-top: 14px;
   scroll-padding-top: 14px;
+}
+
+/* 스크롤 고스팅 최종 정리: 단순한 flex 열 레이아웃으로 확정한다.
+   헤더(고정 높이) / 메시지 목록(유일한 스크롤 영역) / 입력 영역이
+   서로 겹치지 않고, 스크롤 영역 조상에는 블러·변형 레이어가 없다.
+   메시지 목록을 flex가 아닌 block으로 두어 flex 자식 축소·겹침과
+   합성 레이어 재그리기 문제를 원천 차단한다. */
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+}
+.app-layout {
+  height: var(--app-height, 100dvh);
+  overflow: hidden;
+  background: var(--bg);
+}
+.chat-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+.chat-header {
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 20;
+  background: #ffffff;
+  overflow: visible;
+}
+.chat-header::after {
+  content: none;
+}
+.message-list {
+  display: block;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: auto;
+  position: relative;
+  z-index: 0;
+  padding: 20px 16px;
+  scroll-padding-top: 20px;
+  background: var(--bg);
+}
+.message-row {
+  margin-bottom: 18px;
+}
+.message-row:last-child {
+  margin-bottom: 0;
+}
+.empty-state {
+  min-height: 100%;
+  margin: 0;
+  justify-content: center;
+}
+.composer-wrap,
+.chat-footer {
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 12;
+  background: #ffffff;
+}
+.chat-shell.keyboard-open .message-list {
+  padding-top: 14px;
+  scroll-padding-top: 14px;
+}
+
+/* 마스코트 완전 투명: 버튼·복원 버튼·래퍼·SVG 어느 레이어에도
+   원형 배경/테두리/그림자/필터가 남지 않게 모든 상태에서 강제한다. */
+.mascot-wrap,
+.mascot-button,
+.mascot-restore,
+.mascot-bob,
+.mascot-face {
+  background: transparent !important;
+  background-image: none !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+.mascot-button,
+.mascot-restore {
+  border-radius: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+.mascot-button:hover,
+.mascot-button:active,
+.mascot-button:focus,
+.mascot-restore:hover,
+.mascot-restore:active,
+.mascot-restore:focus {
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+}
+.mascot-button::before,
+.mascot-button::after,
+.mascot-restore::before,
+.mascot-restore::after,
+.mascot-wrap::before,
+.mascot-wrap::after {
+  content: none !important;
+  background: none !important;
+}
+.mascot-button .mascot-face,
+.mascot-restore .mascot-face {
+  filter: none !important;
 }

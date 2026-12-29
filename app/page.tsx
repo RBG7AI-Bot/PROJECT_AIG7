@@ -1021,21 +1021,26 @@ export default function Home() {
     const vv = window.visualViewport;
     if (!vv) return;
     const apply = () => {
-      document.documentElement.style.setProperty(
-        "--app-height",
-        `${vv.height}px`,
-      );
       // iOS 키보드가 올라오면 visualViewport 높이가 크게 줄어든다.
-      setKeyboardOpen(window.innerHeight - vv.height > 120);
-      const el = listRef.current;
-      if (el && stickToBottomRef.current) el.scrollTop = el.scrollHeight;
+      // 키보드가 없을 때(데스크톱 포함)는 --app-height를 건드리지 않아
+      // 스크롤 중 레이아웃 높이가 바뀌며 잔상이 생기지 않게 한다.
+      const keyboard = window.innerHeight - vv.height > 120;
+      setKeyboardOpen(keyboard);
+      if (keyboard) {
+        document.documentElement.style.setProperty(
+          "--app-height",
+          `${vv.height}px`,
+        );
+        const el = listRef.current;
+        if (el && stickToBottomRef.current) el.scrollTop = el.scrollHeight;
+      } else {
+        document.documentElement.style.removeProperty("--app-height");
+      }
     };
     apply();
     vv.addEventListener("resize", apply);
-    vv.addEventListener("scroll", apply);
     return () => {
       vv.removeEventListener("resize", apply);
-      vv.removeEventListener("scroll", apply);
       document.documentElement.style.removeProperty("--app-height");
     };
   }, []);
