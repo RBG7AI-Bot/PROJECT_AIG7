@@ -264,6 +264,36 @@ export function ollamaModel(): string {
   return process.env.OLLAMA_MODEL?.trim() || DEFAULT_OLLAMA_MODEL;
 }
 
+// Groq 모델. GROQ_API_KEY가 등록돼 있을 때만 선택 목록에 "groq/<모델>"로 나타난다.
+// 기본 모델은 Groq 프로덕션 모델인 Llama 3.3 70B Versatile.
+export const GROQ_PREFIX = "groq/";
+const DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile";
+
+export function groqApiKey(): string | undefined {
+  return process.env.GROQ_API_KEY?.trim() || undefined;
+}
+
+export function groqModel(): string {
+  return process.env.GROQ_MODEL?.trim() || DEFAULT_GROQ_MODEL;
+}
+
+// Cloudflare Workers AI 모델. CLOUDFLARE_ACCOUNT_ID와 CLOUDFLARE_API_TOKEN이
+// 둘 다 등록돼 있을 때만 "cloudflare/<모델>"로 나타난다.
+export const CLOUDFLARE_PREFIX = "cloudflare/";
+const DEFAULT_CLOUDFLARE_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+
+export function cloudflareAccountId(): string | undefined {
+  return process.env.CLOUDFLARE_ACCOUNT_ID?.trim() || undefined;
+}
+
+export function cloudflareApiToken(): string | undefined {
+  return process.env.CLOUDFLARE_API_TOKEN?.trim() || undefined;
+}
+
+export function cloudflareModel(): string {
+  return process.env.CLOUDFLARE_MODEL?.trim() || DEFAULT_CLOUDFLARE_MODEL;
+}
+
 // 화면에서 고를 수 있는 모델. 첫 번째가 기본값이며, 이 목록 밖의 모델은 호출하지 않는다.
 // 관리자 페이지에서 저장한 기본 모델(defaultOverride)이 목록에 있으면 맨 앞으로 올린다.
 export function allowedModels(defaultOverride?: string): string[] {
@@ -275,6 +305,10 @@ export function allowedModels(defaultOverride?: string): string[] {
   const rest = listed.length > 0 ? listed : DEFAULT_MODELS;
   const models = [...new Set(primary ? [primary, ...rest] : rest)];
   if (ollamaApiKey()) models.push(`${OLLAMA_PREFIX}${ollamaModel()}`);
+  if (groqApiKey()) models.push(`${GROQ_PREFIX}${groqModel()}`);
+  if (cloudflareAccountId() && cloudflareApiToken()) {
+    models.push(`${CLOUDFLARE_PREFIX}${cloudflareModel()}`);
+  }
   if (defaultOverride && models.includes(defaultOverride)) {
     return [defaultOverride, ...models.filter((m) => m !== defaultOverride)];
   }

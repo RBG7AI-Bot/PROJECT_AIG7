@@ -3,6 +3,11 @@ import { getSettings, logChat } from "@/lib/admin";
 import { buildNaverSearchContext } from "@/lib/naver-search";
 import {
   allowedModels,
+  CLOUDFLARE_PREFIX,
+  cloudflareAccountId,
+  cloudflareApiToken,
+  GROQ_PREFIX,
+  groqApiKey,
   isRateLimited,
   OLLAMA_PREFIX,
   ollamaApiKey,
@@ -114,10 +119,14 @@ function parseLine(line: string): { delta?: string; error?: boolean } {
   try {
     const json = JSON.parse(payload) as {
       choices?: Array<{ delta?: { content?: string | null } }>;
+      // Cloudflare Workers AI 스트림은 {"response": "조각"} 형태다.
+      response?: string;
       error?: unknown;
     };
     if (json.error) return { error: true };
-    return { delta: json.choices?.[0]?.delta?.content ?? "" };
+    return {
+      delta: json.choices?.[0]?.delta?.content ?? json.response ?? "",
+    };
   } catch {
     return {};
   }
@@ -303,7 +312,11 @@ export async function POST(request: Request) {
     process.env.OPENROUTER_API_KEY || process.env.OPENROUTER_API_key
   )?.trim();
   const ollamaKey = ollamaApiKey();
-  if (!apiKey && !ollamaKey) {
+  const groqKey = groqApiKey();
+  const cfAccountId = cloudflareAccountId();
+  const cfToken = cloudflareApiToken();
+  const hasCloudflare = Boolean(cfAccountId && cfToken);
+  if (!apiKey && !ollamaKey && !groqKey && !hasCloudflare) {
     // 데모 모드: 키가 없어도 배포된 앱이 끝까지 동작하도록 안내 답변을 돌려준다.
     after(() =>
       logChat({
@@ -339,22 +352,25 @@ export async function POST(request: Request) {
     .join("\n\n");
 
   // 고른 모델이 실패하면 무료 라우터, 그다음 목록의 다른 모델로 넘어간다.
-  // "ollama/<모델>"을 고른 경우에만 Ollama 클라우드를 먼저 시도하고,
-  // 실패하면 기존 OpenRouter 경로로 조용히 넘어간다.
+  // "ollama/<모델>", "groq/<모델>", "cloudflare/<모델>"을 고른 경우에만 해당
+  // 제공자를 먼저 시도하고, 실패하면 기존 OpenRouter 경로로 조용히 넘어간다.
   const models = allowedModels(settings.defaultModel);
-  // OpenRouter 키가 없고 Ollama 키만 있으면 Ollama 모델을 기본으로 쓴다.
-  const fallbackSelected =
-    !apiKey && ollamaKey
-      ? (models.find((m) => m.startsWith(OLLAMA_PREFIX)) ?? models[0])
-      : models[0];
+  const EXTERNAL_PREFIXES = [OLLAMA_PREFIX, GROQ_PREFIX, CLOUDFLARE_PREFIX];
+  const isExternal = (m: string) =>
+    EXTERNAL_PREFIXES.some((prefix) => m.startsWith(prefix));
+  // OpenRouter 키가 없으면 등록된 외부 제공자 모델을 기본으로 쓴다.
+  const fallbackSelected = !apiKey
+    ? (models.find(isExternal) ?? models[0])
+    : models[0];
   const selected =
     body?.model && models.includes(body.model)
       ? body.model
       : fallbackSelected;
-  const openRouterModels = models.filter(
-    (m) => !m.startsWith(OLLAMA_PREFIX),
-  );
-  type Attempt = { provider: "openrouter" | "ollama"; model: string };
+  const openRouterModels = models.filter((m) => !isExternal(m));
+  type Attempt = {
+    provider: "openrouter" | "ollama" | "groq" | "cloudflare";
+    model: string;
+  };
   const attempts: Attempt[] = [];
   if (hasImages && !apiKey) {
     // 이미지는 OpenRouter 비전 모델로만 처리한다. 키가 없으면 솔직히 알린다.
@@ -378,11 +394,23 @@ export async function POST(request: Request) {
       { status: 502 },
     );
   }
-  if (!hasImages && selected.startsWith(OLLAMA_PREFIX) && ollamaKey) {
-    attempts.push({
-      provider: "ollama",
-      model: selected.slice(OLLAMA_PREFIX.length),
-    });
+  if (!hasImages) {
+    if (selected.startsWith(OLLAMA_PREFIX) && ollamaKey) {
+      attempts.push({
+        provider: "ollama",
+        model: selected.slice(OLLAMA_PREFIX.length),
+      });
+    } else if (selected.startsWith(GROQ_PREFIX) && groqKey) {
+      attempts.push({
+        provider: "groq",
+        model: selected.slice(GROQ_PREFIX.length),
+      });
+    } else if (selected.startsWith(CLOUDFLARE_PREFIX) && hasCloudflare) {
+      attempts.push({
+        provider: "cloudflare",
+        model: selected.slice(CLOUDFLARE_PREFIX.length),
+      });
+    }
   }
   if (apiKey) {
     // 이미지가 있으면 이미지를 볼 수 있는 모델로만 시도한다.
@@ -396,7 +424,7 @@ export async function POST(request: Request) {
         ]
       : [
           ...new Set([
-            ...(selected.startsWith(OLLAMA_PREFIX) ? [] : [selected]),
+            ...(isExternal(selected) ? [] : [selected]),
             "openrouter/free",
             ...openRouterModels,
           ]),
@@ -420,30 +448,58 @@ export async function POST(request: Request) {
     const timer = setTimeout(() => timeout.abort(), ATTEMPT_TIMEOUT_MS);
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     try {
-      const res = await fetch(
+      const upstreamMessages = [
+        { role: "system", content: systemPrompt },
+        ...messages.map(toUpstreamMessage),
+      ];
+      // Cloudflare Workers AI는 content가 문자열이어야 한다.
+      const textMessages = upstreamMessages.map((m) => ({
+        role: m.role,
+        content:
+          typeof m.content === "string"
+            ? m.content
+            : m.content
+                .filter(
+                  (part): part is { type: "text"; text: string } =>
+                    part.type === "text",
+                )
+                .map((part) => part.text)
+                .join("\n"),
+      }));
+      const endpoint =
         attempt.provider === "ollama"
           ? "https://ollama.com/v1/chat/completions"
-          : "https://openrouter.ai/api/v1/chat/completions",
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${
-              attempt.provider === "ollama" ? ollamaKey : apiKey
-            }`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            model: attempt.model,
-            stream: true,
-            messages: [
-              { role: "system", content: systemPrompt },
-              ...messages.map(toUpstreamMessage),
-            ],
-          }),
-          // 클라이언트가 중지하거나 연결을 끊으면 업스트림 요청도 함께 취소한다.
-          signal: AbortSignal.any([request.signal, timeout.signal]),
+          : attempt.provider === "groq"
+            ? "https://api.groq.com/openai/v1/chat/completions"
+            : attempt.provider === "cloudflare"
+              ? `https://api.cloudflare.com/client/v4/accounts/${cfAccountId}/ai/run/${attempt.model}`
+              : "https://openrouter.ai/api/v1/chat/completions";
+      const bearer =
+        attempt.provider === "ollama"
+          ? ollamaKey
+          : attempt.provider === "groq"
+            ? groqKey
+            : attempt.provider === "cloudflare"
+              ? cfToken
+              : apiKey;
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${bearer}`,
+          "Content-Type": "application/json",
         },
-      );
+        body: JSON.stringify(
+          attempt.provider === "cloudflare"
+            ? { messages: textMessages, stream: true, max_tokens: 2048 }
+            : {
+                model: attempt.model,
+                stream: true,
+                messages: upstreamMessages,
+              },
+        ),
+        // 클라이언트가 중지하거나 연결을 끊으면 업스트림 요청도 함께 취소한다.
+        signal: AbortSignal.any([request.signal, timeout.signal]),
+      });
       status = res.status;
       if (!res.ok || !res.body) {
         console.warn(
@@ -506,7 +562,11 @@ export async function POST(request: Request) {
       usedModel =
         attempt.provider === "ollama"
           ? `${OLLAMA_PREFIX}${attempt.model}`
-          : attempt.model;
+          : attempt.provider === "groq"
+            ? `${GROQ_PREFIX}${attempt.model}`
+            : attempt.provider === "cloudflare"
+              ? `${CLOUDFLARE_PREFIX}${attempt.model}`
+              : attempt.model;
       const activeReader = reader;
       const firstChunk = fullReply;
       let restBuffer = buffer;
@@ -599,7 +659,7 @@ export async function POST(request: Request) {
     {
       error:
         status === 401 || status === 403
-          ? "API 키가 올바르지 않은 것 같아요. Vercel 환경 변수(OPENROUTER_API_KEY, OLLAMA_API_KEY)를 확인해주세요."
+          ? "API 키가 올바르지 않은 것 같아요. Vercel 환경 변수를 확인해주세요."
           : hasImages
             ? "지금은 이미지를 분석할 수 있는 무료 모델이 모두 바빠요. 잠시 후 다시 시도해주세요."
             : "AI 서비스에서 오류가 발생했어요. 잠시 후 다시 시도해주세요.",
