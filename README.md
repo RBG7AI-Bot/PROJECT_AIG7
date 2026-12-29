@@ -28,7 +28,7 @@ npm run dev
 | `OLLAMA_API_KEY` | Ollama 클라우드 API 키 (선택). https://ollama.com/settings/keys 에서 발급 | (없으면 Ollama 모델이 목록에 안 나옴) |
 | `OLLAMA_MODEL` | 사용할 Ollama 클라우드 모델 ID (선택) | `glm-5.3-flash` |
 | `GROQ_API_KEY` | Groq API 키 (선택). https://console.groq.com/keys 에서 발급 | (없으면 Groq 모델이 목록에 안 나옴) |
-| `GROQ_MODEL` | 사용할 Groq 모델 ID (선택) | `llama-3.3-70b-versatile` |
+| `GROQ_MODEL` | 사용할 Groq 모델 ID (선택) | `openai/gpt-oss-120b` |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare 계정 ID (선택). 대시보드 Workers AI > Use REST API에서 확인 | (없으면 Cloudflare 모델이 목록에 안 나옴) |
 | `CLOUDFLARE_API_TOKEN` | Workers AI API 토큰 (선택). 같은 화면에서 "Create a Workers AI API Token"으로 발급 | (없으면 Cloudflare 모델이 목록에 안 나옴) |
 | `CLOUDFLARE_MODEL` | 사용할 Workers AI 모델 ID (선택) | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` |
@@ -39,7 +39,7 @@ npm run dev
 
 `OLLAMA_API_KEY`를 등록하면 모델 선택 목록에 `ollama/<모델>`이 나타납니다. 그 모델을 직접 고를 때만 Ollama 클라우드(https://ollama.com/v1)를 호출하고, 기본 모델은 무료 OpenRouter 모델이라 고르지 않으면 Ollama 요금이 나가지 않습니다. Ollama 호출이 실패하면 기존 OpenRouter 경로로 자동 전환됩니다. Ollama 클라우드는 사용량에 따라 요금이 부과될 수 있으니 ollama.com의 요금 안내를 확인하세요.
 
-`GROQ_API_KEY`를 등록하면 `groq/llama-3.3-70b-versatile`이, `CLOUDFLARE_ACCOUNT_ID`와 `CLOUDFLARE_API_TOKEN`을 모두 등록하면 `cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast`가 모델 선택 목록에 나타납니다. 직접 고를 때만 해당 제공자를 호출하고, 실패하면 무료 OpenRouter 모델로 자동 전환됩니다. Groq와 Cloudflare Workers AI 모두 무료 사용량이 있지만 한도를 넘으면 요금이 부과될 수 있으니 각 서비스의 요금 안내를 확인하세요.
+`GROQ_API_KEY`를 등록하면 `groq/openai/gpt-oss-120b`이, `CLOUDFLARE_ACCOUNT_ID`와 `CLOUDFLARE_API_TOKEN`을 모두 등록하면 `cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast`가 모델 선택 목록에 나타납니다. 직접 고를 때만 해당 제공자를 호출하고, 실패하면 무료 OpenRouter 모델로 자동 전환됩니다. Groq와 Cloudflare Workers AI 모두 무료 사용량이 있지만 한도를 넘으면 요금이 부과될 수 있으니 각 서비스의 요금 안내를 확인하세요.
 
 입력창의 + 버튼으로 사진/이미지, 카메라 촬영, 문서(txt·md·csv·json·pdf·docx)를 첨부할 수 있습니다. 한 번에 4개까지, 문서는 10MB까지이며 이미지는 전송 전에 브라우저에서 축소됩니다. 기본 모델은 텍스트 전용이라 이미지가 첨부되면 무료 비전 모델(google/gemma-4-31b-it:free 등)로 자동 전환되고, 답변 아래에 실제 사용한 모델이 표시됩니다. 파일 자체는 서버에 저장되지 않고, 관리자 로그에는 첨부 종류와 파일 이름만 기록됩니다.
 

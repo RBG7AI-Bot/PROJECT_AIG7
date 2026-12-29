@@ -271,7 +271,7 @@ export function ollamaModel(): string {
 // Groq 모델. GROQ_API_KEY가 등록돼 있을 때만 선택 목록에 "groq/<모델>"로 나타난다.
 // 기본 모델은 Groq 프로덕션 모델인 Llama 3.3 70B Versatile.
 export const GROQ_PREFIX = "groq/";
-const DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile";
+const DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
 
 export function groqApiKey(): string | undefined {
   return process.env.GROQ_API_KEY?.trim() || undefined;
