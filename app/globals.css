@@ -2740,28 +2740,29 @@ body {
   border: 1px solid var(--border);
   box-shadow: var(--meta-shadow-card);
 }
-/* 상단 플로팅 버튼·슬라임 배지·상태 말풍선: 흰 프로스티드 + 잉크 그림자 */
+/* 상단 헤더·꼼꼼이 마스코트는 기존 스타일 유지 (사용자 요청):
+   투명 헤더, 원형 프로스티드 배지, 상태 말풍선, 메뉴/오른쪽 버튼 그대로. */
 .chat-header .circle-button {
-  background: rgba(255, 255, 255, 0.88);
-  color: var(--text);
-  border: 1px solid rgba(28, 43, 51, 0.06);
-  box-shadow: 0 4px 16px rgba(28, 43, 51, 0.12);
+  background: #f0f0f3;
+  color: #17171c;
+  border: none;
+  box-shadow: none;
 }
 .chat-header .circle-button:hover {
-  background: rgba(255, 255, 255, 0.96);
+  background: #e9e9ee;
 }
 .mascot-button,
 .mascot-restore {
-  border: 1px solid rgba(28, 43, 51, 0.06) !important;
-  box-shadow: 0 4px 16px rgba(28, 43, 51, 0.12) !important;
+  border: 1px solid rgba(23, 23, 28, 0.07) !important;
+  box-shadow: 0 4px 16px rgba(23, 23, 28, 0.14) !important;
 }
 .mascot-name {
-  border: 1px solid rgba(28, 43, 51, 0.06) !important;
-  box-shadow: 0 4px 16px rgba(28, 43, 51, 0.12) !important;
-  color: var(--text);
+  border: 1px solid rgba(23, 23, 28, 0.06) !important;
+  box-shadow: 0 3px 12px rgba(23, 23, 28, 0.14) !important;
+  color: #17171c;
 }
 .mascot-status {
-  color: var(--muted);
+  color: #6b6b76;
 }
 /* 사이드바: 흰 패널, 잉크 스크림 */
 .sidebar {
