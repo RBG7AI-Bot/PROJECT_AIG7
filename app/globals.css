@@ -2897,3 +2897,145 @@ body:has(.admin-shell.wide) {
   width: 24px;
   height: 24px;
 }
+
+/* 관리자 페이지 Meta UI 전면 적용 */
+.admin-shell {
+  --meta-blue: #0064e0;
+  --meta-gradient: linear-gradient(120deg, #0064e0 0%, #0082fb 100%);
+  --meta-ink: #1c2b33;
+  --meta-gray: #65676b;
+  --meta-gray-500: #8a8d91;
+  --meta-border: #e4e6eb;
+  --meta-canvas: #f0f2f5;
+  background: var(--meta-canvas);
+  color: var(--meta-ink);
+  font-family: "Optimistic Text", "Optimistic Display", Pretendard, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.47;
+}
+body:has(.admin-shell) { background: #f0f2f5; }
+.admin-shell.wide { max-width: 960px; padding: 32px 16px 48px; gap: 16px; }
+.admin-card {
+  background: #ffffff;
+  border: 1px solid var(--meta-border);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(28, 43, 51, 0.10);
+  padding: 24px;
+  color: var(--meta-ink);
+}
+.admin-card h1 { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.33; color: var(--meta-ink); }
+.admin-card h2 { font-size: 20px; font-weight: 600; line-height: 1.4; color: var(--meta-ink); }
+.admin-card h3 { font-size: 15px; font-weight: 600; color: var(--meta-ink); }
+.admin-header {
+  background: #ffffff;
+  border: 1px solid var(--meta-border);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(28, 43, 51, 0.10);
+  padding: 16px 24px;
+}
+.admin-header h1 { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; color: var(--meta-ink); display: flex; align-items: center; gap: 12px; }
+.admin-slime { width: 44px; height: 44px; border-radius: 50%; background: rgba(0, 100, 224, 0.08); padding: 4px; flex-shrink: 0; }
+.admin-card .admin-slime { width: 56px; height: 56px; margin-bottom: 12px; }
+.admin-button {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 40px; padding: 8px 20px;
+  border: 1px solid transparent; border-radius: 9999px;
+  background: #e4e6eb; color: var(--meta-ink);
+  font-size: 15px; font-weight: 600; line-height: 1.33;
+  transition: background 150ms ease, box-shadow 150ms ease;
+}
+.admin-button:hover { background: #d8dadf; }
+.admin-button.primary {
+  background: var(--meta-gradient); color: #ffffff; border: none;
+  box-shadow: 0 4px 14px rgba(0, 100, 224, 0.25);
+}
+.admin-button.primary:hover { background: var(--meta-gradient); filter: brightness(1.06); }
+.admin-button.primary:active { filter: brightness(0.94); }
+.admin-button.danger { background: rgba(250, 56, 62, 0.10); color: #d92d20; }
+.admin-button.danger:hover { background: rgba(250, 56, 62, 0.18); }
+.admin-button.small { min-height: 32px; padding: 4px 14px; font-size: 13px; }
+.admin-button:disabled { opacity: 0.4; cursor: not-allowed; }
+.admin-button:focus-visible, .admin-input:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0, 100, 224, 0.18); }
+.admin-label { font-size: 13px; font-weight: 600; color: var(--meta-ink); margin: 16px 0 6px; }
+.admin-input {
+  width: 100%; padding: 12px 14px;
+  border: 1px solid #ced0d4; border-radius: 8px;
+  background: #ffffff; color: var(--meta-ink);
+  font: inherit; font-size: 15px;
+}
+.admin-input::placeholder { color: var(--meta-gray-500); }
+.admin-input:focus { outline: none; border-color: var(--meta-blue); box-shadow: 0 0 0 3px rgba(0, 100, 224, 0.18); }
+.admin-input[type="search"] { background: var(--meta-canvas); border-color: transparent; border-radius: 9999px; padding: 10px 18px; }
+.admin-input[type="search"]:focus { background: #ffffff; border-color: var(--meta-blue); }
+.admin-input:disabled { background: var(--meta-canvas); color: var(--meta-gray-500); }
+select.admin-input { appearance: auto; }
+textarea.admin-input { line-height: 1.47; resize: vertical; }
+.admin-muted { color: var(--meta-gray); font-size: 13px; line-height: 1.47; }
+.admin-error { color: #d92d20; font-size: 13px; font-weight: 600; }
+.admin-notice { color: #2e8b1e; font-size: 13px; font-weight: 600; background: rgba(66, 183, 42, 0.12); border-radius: 8px; padding: 10px 14px; }
+.admin-steps { color: var(--meta-gray); font-size: 15px; line-height: 1.6; }
+.admin-card code, .admin-steps code {
+  background: var(--meta-canvas); color: var(--meta-ink);
+  border-radius: 6px; padding: 1px 6px; font-size: 13px;
+  font-family: "SF Mono", Menlo, Consolas, monospace;
+}
+.admin-warn { background: #ffffff; border: 1px solid #f5a623; box-shadow: 0 1px 2px rgba(28, 43, 51, 0.10); }
+.admin-grid { gap: 12px; }
+.admin-stat { padding: 16px; }
+.admin-stat span { color: var(--meta-gray); font-size: 13px; font-weight: 600; }
+.admin-stat strong { font-size: 28px; font-weight: 700; letter-spacing: -0.01em; color: var(--meta-ink); }
+.admin-stat strong.admin-stat-small { font-size: 15px; font-weight: 600; line-height: 1.47; }
+.admin-bars { font-size: 13px; color: var(--meta-gray); }
+.admin-bar-day { color: var(--meta-gray-500); font-weight: 600; }
+.admin-bar { height: 12px; border-radius: 9999px; background: var(--meta-gradient); }
+.admin-list { color: var(--meta-gray); font-size: 15px; line-height: 1.6; }
+.admin-list code { color: var(--meta-blue); background: rgba(0, 100, 224, 0.08); }
+.admin-logs li {
+  border: 1px solid var(--meta-border); border-radius: 12px;
+  background: #ffffff; padding: 16px;
+  box-shadow: 0 1px 2px rgba(28, 43, 51, 0.06);
+}
+.admin-logs p { font-size: 15px; line-height: 1.47; color: var(--meta-ink); }
+.admin-logs p strong { font-weight: 600; }
+.admin-log-meta { color: var(--meta-gray-500); font-size: 12px; gap: 6px; }
+.admin-badge {
+  display: inline-flex; align-items: center;
+  padding: 2px 10px; border-radius: 9999px;
+  background: rgba(0, 100, 224, 0.10); color: var(--meta-blue);
+  font-size: 12px; font-weight: 600; line-height: 1.5;
+}
+.admin-badge.success { background: rgba(66, 183, 42, 0.14); color: #2e8b1e; }
+.admin-badge.error { background: rgba(250, 56, 62, 0.12); color: #d92d20; }
+.admin-badge.neutral { background: var(--meta-canvas); color: var(--meta-gray); }
+.admin-badge.warning { background: rgba(245, 166, 35, 0.16); color: #9a6206; }
+.admin-section-head h2 { margin: 0; }
+@media (max-width: 560px) {
+  .admin-shell.wide { padding: 16px 12px 32px; }
+  .admin-card { padding: 16px; }
+  .admin-header { padding: 14px 16px; }
+  .admin-header h1 { font-size: 20px; }
+  .admin-button { padding: 8px 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-button { transition: none; }
+}
+
+/* 관리자 페이지 스크롤: 채팅 레이아웃의 overflow 잠금을 관리자에서만 해제 */
+html:has(.admin-shell),
+body:has(.admin-shell) {
+  height: auto;
+  min-height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.admin-shell {
+  min-height: 100dvh;
+  height: auto;
+  overflow: visible;
+}
+.admin-shell.wide { align-items: stretch; }
+.admin-logs, .admin-bars, .admin-list { overflow: visible; }
+.admin-card { overflow-x: auto; }
+.admin-logs p, .admin-card code { word-break: break-word; overflow-wrap: anywhere; }

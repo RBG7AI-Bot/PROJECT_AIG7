@@ -187,7 +187,8 @@ export default function AdminPage() {
     return (
       <main className="admin-shell">
         <div className="admin-card">
-          <h1>🔐 관리자 페이지 설정이 필요해요</h1>
+          <img className="admin-slime" src="/icon.svg" alt="꼼꼼이 슬라임" />
+          <h1>관리자 페이지 설정이 필요해요</h1>
           <p>
             아직 관리자 비밀번호가 설정되지 않아서 아무 데이터도 보여주지
             않아요.
@@ -216,7 +217,8 @@ export default function AdminPage() {
     return (
       <main className="admin-shell">
         <form className="admin-card" onSubmit={login}>
-          <h1>🔐 PROJECT AIG7 관리자</h1>
+          <img className="admin-slime" src="/icon.svg" alt="꼼꼼이 슬라임" />
+          <h1>PROJECT AIG7 관리자</h1>
           <label className="admin-label" htmlFor="admin-password">
             관리자 비밀번호
           </label>
@@ -245,7 +247,7 @@ export default function AdminPage() {
   return (
     <main className="admin-shell wide">
       <header className="admin-header">
-        <h1>🌸 PROJECT AIG7 관리자</h1>
+        <h1><img className="admin-slime" src="/icon.svg" alt="꼼꼼이 슬라임" />PROJECT AIG7 관리자</h1>
         <div className="admin-header-actions">
           <a className="admin-button" href="/">
             챗봇으로 돌아가기
@@ -258,7 +260,7 @@ export default function AdminPage() {
 
       {!data?.storage && (
         <section className="admin-card admin-warn">
-          <h2>🗄️ 저장소가 아직 연결되지 않았어요</h2>
+          <h2>저장소가 아직 연결되지 않았어요</h2>
           <p>
             지금은 통계와 대화 로그가 쌓이지 않아요. 아래 순서로 Upstash
             Redis를 연결하면 그때부터 자동으로 기록돼요.
@@ -319,7 +321,7 @@ export default function AdminPage() {
       </section>
 
       <section className="admin-card">
-        <h2>📈 날짜별 요청 (최근 14일)</h2>
+        <h2>날짜별 요청 (최근 14일)</h2>
         {dayEntries.length === 0 ? (
           <p className="admin-muted">아직 기록이 없어요.</p>
         ) : (
@@ -366,7 +368,7 @@ export default function AdminPage() {
 
       <section className="admin-card">
         <div className="admin-section-head">
-          <h2>💬 대화 기록</h2>
+          <h2>대화 기록</h2>
           {(data?.logs?.length ?? 0) > 0 && (
             <button
               className="admin-button danger"
@@ -399,17 +401,17 @@ export default function AdminPage() {
                   <span>{formatTime(log.at)}</span>
                   <code>{log.usedModel}</code>
                   {log.sentiment && (
-                    <span>
+                    <span className={`admin-badge ${log.sentiment === "positive" ? "success" : log.sentiment === "negative" ? "error" : "neutral"}`}>
                       {SENTIMENT_LABEL[log.sentiment] ?? log.sentiment}
                     </span>
                   )}
-                  {log.fallback && <span>자동 전환</span>}
+                  {log.fallback && <span className="admin-badge warning">자동 전환</span>}
                   {log.attachments?.map((a, i) => (
-                    <span key={i}>
-                      {a.kind === "image" ? "🖼" : "📄"} {a.name}
+                    <span key={i} className="admin-badge neutral">
+                      {a.kind === "image" ? "이미지" : "문서"} {a.name}
                     </span>
                   ))}
-                  {log.error && <span className="admin-error">오류</span>}
+                  {log.error && <span className="admin-badge error">오류</span>}
                   <button
                     className="admin-button small danger"
                     type="button"
@@ -431,7 +433,7 @@ export default function AdminPage() {
       </section>
 
       <section className="admin-card">
-        <h2>⚙️ 설정</h2>
+        <h2>설정</h2>
         <p className="admin-muted">
           지금 고를 수 있는 모델: {modelList.join(", ") || "없음"}. API 키는
           여기서 바꾸지 않고 Vercel 환경 변수에서 관리해요.
