@@ -1678,7 +1678,9 @@ export default function Home() {
             aria-controls="chat-sidebar"
             aria-label="대화 목록 열기/닫기"
           >
-            ☰
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
           </button>
           <FloatingMascot
             mood={mascotMood}
@@ -1713,7 +1715,10 @@ export default function Home() {
               disabled={loading}
               aria-label="새 대화"
             >
-              ✎
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
             </button>
           </span>
         </header>
