@@ -64,6 +64,15 @@ function formatTime(iso: string) {
   }).format(new Date(iso));
 }
 
+function TrashIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true" focusable="false">
+      <path d="M12 12h2v12h-2zM18 12h2v12h-2z" />
+      <path d="M4 6v2h2v20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8h2V6H20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2H4zm10-2h4v2h-4V4zm10 4v20H8V8h16z" />
+    </svg>
+  );
+}
+
 export default function AdminPage() {
   const [state, setState] = useState<"loading" | "setup" | "login" | "ready">(
     "loading",
@@ -73,7 +82,7 @@ export default function AdminPage() {
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState("");
-  const [tab, setTab] = useState<"overview" | "models" | "logs" | "settings">("overview");
+  const [tab, setTab] = useState<"overview" | "models" | "logs">("overview");
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsDialogRef = useRef<HTMLDivElement | null>(null);
@@ -227,7 +236,6 @@ export default function AdminPage() {
     { id: "overview", label: "개요 · 접속자" },
     { id: "models", label: "사용 모델" },
     { id: "logs", label: "대화내용" },
-    { id: "settings", label: "설정" },
   ] as const;
   function onTabKeyDown(e: React.KeyboardEvent, index: number) {
     let next: number | null = null;
@@ -602,11 +610,14 @@ export default function AdminPage() {
           <h2>대화내용</h2>
           {(data?.logs?.length ?? 0) > 0 && (
             <button
-              className="admin-button danger"
+              className="admin-button danger admin-clear-logs-button"
               type="button"
               onClick={clearLogs}
+              aria-label="대화 기록 전부 삭제"
+              title="대화 기록 전부 삭제"
             >
-              전부 삭제
+              <TrashIcon />
+              <span>전부 삭제</span>
             </button>
           )}
         </div>
@@ -644,11 +655,14 @@ export default function AdminPage() {
                   ))}
                   {log.error && <span className="admin-badge error">오류</span>}
                   <button
-                    className="admin-button small danger"
+                    className="admin-delete-button"
                     type="button"
                     onClick={() => deleteLog(log.id)}
+                    aria-label="이 대화 기록 삭제"
+                    title="삭제"
                   >
-                    삭제
+                    <TrashIcon />
+                    <span>삭제</span>
                   </button>
                 </div>
                 <p>
@@ -663,81 +677,6 @@ export default function AdminPage() {
         )}
       </section>
 
-        </div>
-      )}
-
-      {tab === "settings" && (
-        <div role="tabpanel" id="admin-panel-settings" aria-labelledby="admin-tab-settings" className="admin-tabpanel">
-      <section className="admin-card">
-        <h2>설정</h2>
-        <p className="admin-muted">
-          지금 고를 수 있는 모델: {modelList.join(", ") || "없음"}. API 키는
-          여기서 바꾸지 않고 Vercel 환경 변수에서 관리해요.
-        </p>
-        <form onSubmit={saveSettings} className="admin-form">
-          <label className="admin-label" htmlFor="admin-default-model">
-            기본 모델
-          </label>
-          <select
-            id="admin-default-model"
-            className="admin-input"
-            value={form.defaultModel}
-            onChange={(e) =>
-              setForm({ ...form, defaultModel: e.target.value })
-            }
-            disabled={!data?.storage}
-          >
-            <option value="">환경 변수 기본값 사용</option>
-            {modelList.map((model) => (
-              <option key={model} value={model}>
-                {model}
-              </option>
-            ))}
-          </select>
-          <label className="admin-label" htmlFor="admin-greeting">
-            첫 화면 인사말
-          </label>
-          <input
-            id="admin-greeting"
-            className="admin-input"
-            value={form.greeting}
-            onChange={(e) => setForm({ ...form, greeting: e.target.value })}
-            placeholder="무엇을 도와드릴까요?"
-            maxLength={200}
-            disabled={!data?.storage}
-          />
-          <label className="admin-label" htmlFor="admin-system-prompt">
-            시스템 프롬프트 (챗봇 성격 지시)
-          </label>
-          <textarea
-            id="admin-system-prompt"
-            className="admin-input"
-            value={form.systemPrompt}
-            onChange={(e) =>
-              setForm({ ...form, systemPrompt: e.target.value })
-            }
-            placeholder="비워두면 기본 지시를 사용해요."
-            rows={4}
-            maxLength={2000}
-            disabled={!data?.storage}
-          />
-          {notice && <p className="admin-notice">{notice}</p>}
-          <button
-            className="admin-button primary"
-            type="submit"
-            disabled={!data?.storage}
-          >
-            설정 저장
-          </button>
-          {!data?.storage && (
-            <p className="admin-muted">
-              저장소가 연결되면 여기서 기본 모델·인사말·시스템 프롬프트를 바꿀
-              수 있어요. 그전에는 Vercel 환경 변수{" "}
-              <code>OPENROUTER_MODEL</code>로 기본 모델을 바꿀 수 있어요.
-            </p>
-          )}
-        </form>
-      </section>
         </div>
       )}
 

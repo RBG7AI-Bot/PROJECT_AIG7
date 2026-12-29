@@ -3299,3 +3299,17 @@ textarea.admin-input { line-height: 1.43; }
 /* 관리자 로그아웃 아이콘 버튼 (Carbon) */
 .admin-header .admin-logout-button { width: 48px; min-width: 48px; padding: 0; justify-content: center; }
 .admin-logout-button svg { display: block; }
+
+/* 대화내용 삭제 버튼 (Carbon danger) */
+.admin-section-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.admin-clear-logs-button { display: inline-flex; align-items: center; gap: 32px; min-height: 40px; padding: 10px 16px; margin-left: auto; background: var(--cds-red-60, #da1e28); color: #fff; border: 1px solid transparent; border-radius: 0; }
+.admin-clear-logs-button:hover { background: var(--cds-red-70, #ba1b23); }
+.admin-clear-logs-button:active { background: #750e13; }
+.admin-clear-logs-button:focus-visible { outline: 2px solid var(--cds-focus, #0f62fe); outline-offset: -2px; }
+.admin-clear-logs-button svg { flex: 0 0 auto; order: 2; }
+.admin-delete-button { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; min-height: 32px; padding: 6px 12px; appearance: none; background: transparent; color: var(--cds-red-60, #da1e28); border: 1px solid transparent; border-radius: 0; font: inherit; font-size: 14px; line-height: 1.29; letter-spacing: 0.16px; cursor: pointer; transition: background 70ms cubic-bezier(0.2, 0, 0.38, 0.9), color 70ms cubic-bezier(0.2, 0, 0.38, 0.9); }
+.admin-delete-button:hover { background: #ffd7d9; color: var(--cds-red-70, #ba1b23); }
+.admin-delete-button:active { background: #ffb3b8; }
+.admin-delete-button:focus-visible { outline: 2px solid var(--cds-focus, #0f62fe); outline-offset: -2px; }
+.admin-delete-button svg { flex: 0 0 auto; }
+@media (prefers-reduced-motion: reduce) { .admin-delete-button { transition: none; } }
