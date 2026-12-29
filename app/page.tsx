@@ -399,26 +399,26 @@ function MascotFace({ mood, prop }: { mood: MascotMood; prop?: MascotProp }) {
     >
       <defs>
         <linearGradient id="slime-body" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#dff2fd" />
-          <stop offset="100%" stopColor="#a8d8f2" />
+          <stop offset="0%" stopColor="#eef7fe" />
+          <stop offset="100%" stopColor="#c9e7f8" />
         </linearGradient>
       </defs>
       {/* 반투명 돔 몸통 */}
       <path
         d="M5.5 40C5.5 22 17 9 32 9c15 0 26.5 13 26.5 31 0 11-11 17.5-26.5 17.5C16.5 57.5 5.5 51 5.5 40z"
         fill="url(#slime-body)"
-        stroke="#7fb6d9"
-        strokeWidth="2.2"
+        stroke="#9ccbe8"
+        strokeWidth="1.1"
       />
       {/* 안쪽에 비치는 진한 덩어리 */}
       <path
         d="M13 47c0-13 8-23 18.5-23C42 24 49 32.5 49 43c0 7.5-7 11.5-17 11.5C21 54.5 13 52.5 13 47z"
         fill="#8ec9ec"
-        opacity="0.55"
+        opacity="0.7"
         stroke="none"
       />
       {/* 반짝이는 하이라이트 */}
-      <ellipse cx="20" cy="20" rx="6" ry="3.4" fill="#ffffff" opacity="0.85" stroke="none" transform="rotate(-18 20 20)" />
+      <ellipse cx="19" cy="19" rx="7.5" ry="4" fill="#ffffff" opacity="0.85" stroke="none" transform="rotate(-18 20 20)" />
       <circle cx="47" cy="27" r="2" fill="#ffffff" opacity="0.7" stroke="none" />
       <g key={mood} className="mascot-expression">
         {eyes[mood]}
