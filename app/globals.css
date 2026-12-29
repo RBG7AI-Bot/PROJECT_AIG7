@@ -1982,3 +1982,15 @@ body {
 .composer .send-button {
   transition: opacity 0.18s ease;
 }
+
+/* 마스코트 배경 투명: 흰 원형 배지 없이 슬라임 캐릭터만 보이게 */
+.mascot-button,
+.mascot-restore {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+.mascot-button .mascot-face,
+.mascot-restore .mascot-face {
+  filter: drop-shadow(0 3px 5px rgba(90, 160, 205, 0.35));
+}
