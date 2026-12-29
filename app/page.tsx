@@ -244,7 +244,8 @@ const MASCOT_IDLE_VARIANTS: MascotMood[] = [
   "idle", "idle", "idle", "idle", "curious", "happy", "sleepy", "wink",
 ];
 
-const MASCOT_POS_KEY = "aig7-mascot-pos";
+// v2: 기본 위치가 상단 중앙으로 바뀌어 예전 우하단 저장 위치는 무시한다.
+const MASCOT_POS_KEY = "aig7-mascot-pos-v2";
 const MASCOT_HIDDEN_KEY = "aig7-mascot-hidden";
 
 function MascotFace({ mood }: { mood: MascotMood }) {
@@ -568,7 +569,11 @@ function FloatingMascot({ mood }: { mood: MascotMood }) {
     <div
       ref={wrapRef}
       className="mascot-wrap"
-      style={pos ? { left: pos.x, top: pos.y, right: "auto", bottom: "auto" } : undefined}
+      style={
+        pos
+          ? { left: pos.x, top: pos.y, right: "auto", bottom: "auto", transform: "none" }
+          : undefined
+      }
     >
       {phrase && (
         <div className="mascot-phrase" role="status">

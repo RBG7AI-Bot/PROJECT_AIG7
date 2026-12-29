@@ -875,7 +875,8 @@ body:has(.admin-shell.wide) {
 }
 .chat-header {
   border-bottom: none;
-  padding: 14px 16px 6px;
+  /* 상단 중앙 플로팅 마스코트 아래에 메뉴·모델·새 대화 버튼이 오도록 여백 확보 */
+  padding: calc(82px + env(safe-area-inset-top, 0px)) 16px 6px;
 }
 .circle-button {
   flex-shrink: 0;
@@ -1199,11 +1200,12 @@ a.text-button {
   }
 }
 
-/* 플로팅 마스코트: 입력창 위 오른쪽에 항상 떠 있는 슬라임 친구 */
+/* 플로팅 마스코트: 상단 중앙에 항상 떠 있는 슬라임 친구 */
 .mascot-wrap {
   position: fixed;
-  right: max(14px, calc((100vw - 760px) / 2 - 88px));
-  bottom: calc(122px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  transform: translateX(-50%);
   z-index: 14;
   width: 64px;
   height: 64px;
@@ -1276,13 +1278,14 @@ a.text-button {
 }
 .mascot-phrase {
   position: absolute;
-  right: 6px;
-  bottom: calc(100% + 10px);
+  left: 50%;
+  top: calc(100% + 10px);
+  transform: translateX(-50%);
   width: max-content;
-  max-width: 190px;
+  max-width: min(240px, calc(100vw - 32px));
   padding: 8px 12px;
   border-radius: 14px;
-  border-bottom-right-radius: 4px;
+  text-align: center;
   background: var(--text);
   color: #fff;
   font-size: 13px;
@@ -1317,8 +1320,9 @@ a.text-button {
 }
 .mascot-restore {
   position: fixed;
-  right: 14px;
-  bottom: calc(122px + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  top: calc(14px + env(safe-area-inset-top, 0px));
+  transform: translateX(-50%);
   z-index: 14;
   width: 38px;
   height: 38px;
@@ -1418,11 +1422,11 @@ a.text-button {
 @keyframes mascot-phrase-in {
   from {
     opacity: 0;
-    transform: translateY(5px) scale(0.95);
+    transform: translate(-50%, -5px) scale(0.95);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate(-50%, 0) scale(1);
   }
 }
 @media (prefers-reduced-motion: reduce) {
