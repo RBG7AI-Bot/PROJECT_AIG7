@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type ChatLog = {
   id: string;
@@ -73,6 +73,8 @@ export default function AdminPage() {
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState("");
+  const [tab, setTab] = useState<"overview" | "models" | "logs" | "settings">("overview");
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [form, setForm] = useState({
     defaultModel: "",
     systemPrompt: "",
@@ -164,6 +166,24 @@ export default function AdminPage() {
       res.ok ? "설정을 저장했어요." : (json?.error ?? "저장하지 못했어요."),
     );
     if (res.ok) await load();
+  }
+
+  const TABS = [
+    { id: "overview", label: "개요 · 접속자" },
+    { id: "models", label: "사용 모델" },
+    { id: "logs", label: "대화내용" },
+    { id: "settings", label: "설정" },
+  ] as const;
+  function onTabKeyDown(e: React.KeyboardEvent, index: number) {
+    let next: number | null = null;
+    if (e.key === "ArrowRight") next = (index + 1) % TABS.length;
+    else if (e.key === "ArrowLeft") next = (index - 1 + TABS.length) % TABS.length;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = TABS.length - 1;
+    if (next === null) return;
+    e.preventDefault();
+    setTab(TABS[next].id);
+    tabRefs.current[next]?.focus();
   }
 
   const logs = useMemo(() => {
@@ -308,6 +328,28 @@ export default function AdminPage() {
         </section>
       )}
 
+      <div className="admin-tabs" role="tablist" aria-label="관리자 메뉴">
+        {TABS.map((t, i) => (
+          <button
+            key={t.id}
+            ref={(el) => { tabRefs.current[i] = el; }}
+            role="tab"
+            id={`admin-tab-${t.id}`}
+            aria-selected={tab === t.id}
+            aria-controls={`admin-panel-${t.id}`}
+            tabIndex={tab === t.id ? 0 : -1}
+            className={`admin-tab${tab === t.id ? " active" : ""}`}
+            type="button"
+            onClick={() => setTab(t.id)}
+            onKeyDown={(e) => onTabKeyDown(e, i)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "overview" && (
+        <div role="tabpanel" id="admin-panel-overview" aria-labelledby="admin-tab-overview" className="admin-tabpanel">
       <section className="admin-grid">
         <div className="admin-card admin-stat">
           <span>전체 요청</span>
@@ -419,6 +461,17 @@ export default function AdminPage() {
         ))}
       </section>
 
+        </div>
+      )}
+
+      {tab === "models" && (
+        <div role="tabpanel" id="admin-panel-models" aria-labelledby="admin-tab-models" className="admin-tabpanel">
+          <section className="admin-grid">
+            <div className="admin-card admin-stat"><span>전체 요청</span><strong>{stats.total.toLocaleString()}회</strong></div>
+            <div className="admin-card admin-stat"><span>모델 자동 전환(폴백)</span><strong>{stats.fallback.toLocaleString()}회</strong></div>
+            <div className="admin-card admin-stat"><span>오류</span><strong>{stats.error.toLocaleString()}회</strong></div>
+            <div className="admin-card admin-stat"><span>감정 분포</span><strong className="admin-stat-small">{Object.keys(sentiment).length === 0 ? "아직 없음" : Object.entries(sentiment).map(([label, n]) => `${SENTIMENT_LABEL[label] ?? label} ${n}`).join(" · ")}</strong></div>
+          </section>
       <section className="admin-card">
         <h2>날짜별 요청 (최근 14일)</h2>
         {dayEntries.length === 0 ? (
@@ -465,9 +518,14 @@ export default function AdminPage() {
         )}
       </section>
 
+        </div>
+      )}
+
+      {tab === "logs" && (
+        <div role="tabpanel" id="admin-panel-logs" aria-labelledby="admin-tab-logs" className="admin-tabpanel">
       <section className="admin-card">
         <div className="admin-section-head">
-          <h2>대화 기록</h2>
+          <h2>대화내용</h2>
           {(data?.logs?.length ?? 0) > 0 && (
             <button
               className="admin-button danger"
@@ -531,6 +589,11 @@ export default function AdminPage() {
         )}
       </section>
 
+        </div>
+      )}
+
+      {tab === "settings" && (
+        <div role="tabpanel" id="admin-panel-settings" aria-labelledby="admin-tab-settings" className="admin-tabpanel">
       <section className="admin-card">
         <h2>설정</h2>
         <p className="admin-muted">
@@ -601,6 +664,8 @@ export default function AdminPage() {
           )}
         </form>
       </section>
+        </div>
+      )}
     </main>
   );
 }

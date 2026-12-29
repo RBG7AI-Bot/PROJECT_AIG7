@@ -3262,3 +3262,12 @@ textarea.admin-input { line-height: 1.43; }
 @media (prefers-reduced-motion: reduce) {
   .admin-button { transition: none; }
 }
+
+/* 관리자 탭 (Carbon) */
+.admin-tabs { display: flex; gap: 0; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--cds-gray-20, #e0e0e0); background: var(--cds-white, #fff); }
+.admin-tabs::-webkit-scrollbar { display: none; }
+.admin-tab { flex: 0 0 auto; appearance: none; border: 0; border-bottom: 2px solid transparent; background: transparent; padding: 14px 16px; font: inherit; font-size: 14px; line-height: 1.43; letter-spacing: 0.16px; color: var(--cds-gray-70, #525252); cursor: pointer; white-space: nowrap; }
+.admin-tab:hover { background: var(--cds-gray-10, #f4f4f4); color: var(--cds-gray-100, #161616); }
+.admin-tab.active { color: var(--cds-gray-100, #161616); font-weight: 600; border-bottom-color: var(--cds-blue-60, #0f62fe); }
+.admin-tab:focus-visible { outline: 2px solid var(--cds-blue-60, #0f62fe); outline-offset: -2px; }
+.admin-tabpanel { display: flex; flex-direction: column; gap: 16px; }
