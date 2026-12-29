@@ -781,6 +781,9 @@ export default function Home() {
   const [examples, setExamples] = useState<string[]>(EXAMPLES.slice(0, 4));
   const customGreetingRef = useRef<string | null>(null);
   const [search, setSearch] = useState("");
+  const [pinnedOpen, setPinnedOpen] = useState(true);
+  const [sortNewest, setSortNewest] = useState(true);
+  const sidebarTouchXRef = useRef<number | null>(null);
   const [plusOpen, setPlusOpen] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
   const [composerFocused, setComposerFocused] = useState(false);
@@ -1515,20 +1518,68 @@ export default function Home() {
         id="chat-sidebar"
         className={`sidebar${sidebarOpen ? " open" : ""}`}
         aria-label="대화 목록"
+        aria-hidden={!sidebarOpen}
+        onTouchStart={(e) => {
+          sidebarTouchXRef.current = e.touches[0]?.clientX ?? null;
+        }}
+        onTouchEnd={(e) => {
+          const startX = sidebarTouchXRef.current;
+          sidebarTouchXRef.current = null;
+          const endX = e.changedTouches[0]?.clientX;
+          if (startX != null && endX != null && startX - endX > 64) {
+            setSidebarOpen(false);
+          }
+        }}
       >
         <div className="sidebar-brand">PROJECT AIG7</div>
+
         <button
           type="button"
-          className="new-chat"
-          onClick={startNewChat}
-          disabled={loading}
+          className="sidebar-section sidebar-section-toggle"
+          onClick={() => setPinnedOpen((open) => !open)}
+          aria-expanded={pinnedOpen}
         >
-          ✎ 새 대화
+          <span>고정됨</span>
+          <span className={`sidebar-chevron${pinnedOpen ? " open" : ""}`} aria-hidden="true">
+            ⌃
+          </span>
         </button>
-        <div className="sidebar-section">최근 항목</div>
-        <ul>
+        {pinnedOpen && (
+          <div className="sidebar-pinned">
+            <a className="sidebar-pinned-item" href="/admin">
+              <span className="sidebar-pinned-icon" aria-hidden="true">▦</span>
+              <span>관리자 페이지</span>
+              <span className="sidebar-pinned-arrow" aria-hidden="true">›</span>
+            </a>
+            <button
+              type="button"
+              className="sidebar-pinned-item"
+              onClick={() => toggleMascotHidden(!mascotHidden)}
+              aria-pressed={!mascotHidden}
+            >
+              <span className="sidebar-pinned-icon" aria-hidden="true">🫧</span>
+              <span>꼼꼼이 마스코트 {mascotHidden ? "보이기" : "숨기기"}</span>
+            </button>
+          </div>
+        )}
+
+        <div className="sidebar-section sidebar-recent-head">
+          <span>최근 항목</span>
+          <button
+            type="button"
+            className="sidebar-sort"
+            onClick={() => setSortNewest((v) => !v)}
+            aria-label={sortNewest ? "오래된 순으로 정렬" : "최신 순으로 정렬"}
+            title={sortNewest ? "최신 순" : "오래된 순"}
+          >
+            ⇅
+          </button>
+        </div>
+        <ul className="sidebar-list">
           {[...conversations]
-            .sort((a, b) => b.updatedAt - a.updatedAt)
+            .sort((a, b) =>
+              sortNewest ? b.updatedAt - a.updatedAt : a.updatedAt - b.updatedAt,
+            )
             .filter((c) =>
               c.title.toLowerCase().includes(search.trim().toLowerCase()),
             )
@@ -1554,19 +1605,30 @@ export default function Home() {
                 </button>
               </li>
             ))}
+          {conversations.filter((c) =>
+            c.title.toLowerCase().includes(search.trim().toLowerCase()),
+          ).length === 0 && (
+            <li className="sidebar-empty">검색 결과가 없어요</li>
+          )}
         </ul>
-        <div className="sidebar-search">
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="검색"
-            aria-label="대화 검색"
-            name="aig7-chat-search"
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
-            spellCheck={false}
-          />
+
+        <div className="sidebar-bottom">
+          <span className="sidebar-avatar" aria-hidden="true">
+            <MascotFace mood="happy" />
+          </span>
+          <div className="sidebar-search">
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="검색"
+              aria-label="대화 검색"
+              name="aig7-chat-search"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+            />
+          </div>
           <button
             type="button"
             className="sidebar-new"
@@ -1577,14 +1639,6 @@ export default function Home() {
             ✎
           </button>
         </div>
-        <button
-          type="button"
-          className="sidebar-mascot-toggle"
-          onClick={() => toggleMascotHidden(!mascotHidden)}
-          aria-pressed={!mascotHidden}
-        >
-          🫧 꼼꼼이 마스코트 {mascotHidden ? "보이기" : "숨기기"}
-        </button>
         <p className="sidebar-note">
           대화 목록은 이 브라우저에 저장되며, 서비스 운영을 위해 대화 내용이
           서버에 기록될 수 있습니다.

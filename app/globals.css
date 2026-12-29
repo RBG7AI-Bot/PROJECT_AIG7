@@ -2246,3 +2246,205 @@ body {
 .mascot-wrap {
   gap: 2px;
 }
+
+/* Claude 앱식 메뉴 오픈 상태 (밝은 디자인 유지):
+   왼쪽에서 화면 대부분을 덮으며 슬라이드인, 메인은 오른쪽에 살짝 보이고 어둡게,
+   상단 앱 이름 / 고정됨(접기) / 최근 항목 / 하단 아바타·검색 알약·새 대화 원형 버튼. */
+.sidebar {
+  width: min(360px, 88vw);
+  padding: calc(22px + env(safe-area-inset-top, 0px)) 18px calc(14px + env(safe-area-inset-bottom, 0px));
+  gap: 4px;
+  background: #fbfbfd;
+  border-right: 1px solid var(--border);
+  border-radius: 0 26px 26px 0;
+  box-shadow: 18px 0 44px rgba(23, 23, 28, 0.16);
+  transition: transform 0.3s cubic-bezier(0.32, 0.72, 0.24, 1), visibility 0.3s;
+}
+.sidebar-scrim {
+  background: rgba(23, 23, 28, 0.38);
+  animation: sidebar-scrim-in 0.25s ease;
+}
+@keyframes sidebar-scrim-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.sidebar-brand {
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  padding: 4px 6px 18px;
+}
+.sidebar-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 14px 6px 8px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+}
+.sidebar-section-toggle {
+  cursor: pointer;
+}
+.sidebar-chevron {
+  display: inline-block;
+  font-size: 15px;
+  line-height: 1;
+  transition: transform 0.2s ease;
+  transform: rotate(180deg);
+}
+.sidebar-chevron.open {
+  transform: rotate(0deg);
+}
+.sidebar-pinned {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sidebar-pinned-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 8px;
+  border-radius: 14px;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+}
+.sidebar-pinned-item:hover {
+  background: #eeeef3;
+}
+.sidebar-pinned-icon {
+  flex-shrink: 0;
+  width: 24px;
+  text-align: center;
+  font-size: 17px;
+  color: var(--muted);
+}
+.sidebar-pinned-arrow {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 18px;
+}
+.sidebar-recent-head {
+  margin-top: 10px;
+}
+.sidebar-sort {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: 14px;
+  display: grid;
+  place-items: center;
+}
+.sidebar-sort:hover {
+  background: #eeeef3;
+}
+.sidebar-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0 0 8px;
+}
+.sidebar-list li {
+  display: flex;
+  align-items: center;
+  border-radius: 14px;
+}
+.sidebar-list li:hover,
+.sidebar-list li.active {
+  background: #eeeef3;
+}
+.sidebar-list .chat-title {
+  padding: 12px 8px;
+  font-size: 16px !important;
+  font-weight: 500;
+}
+.sidebar-list .chat-delete {
+  padding: 10px 12px;
+  font-size: 16px;
+  opacity: 0;
+}
+.sidebar-list li:hover .chat-delete,
+.sidebar-list li.active .chat-delete {
+  opacity: 1;
+}
+@media (hover: none) {
+  .sidebar-list .chat-delete {
+    opacity: 0.55;
+  }
+}
+.sidebar-empty {
+  padding: 14px 8px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.sidebar-bottom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 10px;
+}
+.sidebar-avatar {
+  flex-shrink: 0;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: #e3f2fd;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.sidebar-avatar svg {
+  width: 38px;
+  height: 38px;
+}
+.sidebar-bottom .sidebar-search {
+  flex: 1;
+  min-width: 0;
+}
+.sidebar-bottom .sidebar-search input {
+  width: 100%;
+  padding: 13px 18px;
+  border: none;
+  background: #eeeef3;
+  font-size: 16px;
+}
+.sidebar-bottom .sidebar-search input:focus {
+  background: #e6e6ee;
+}
+.sidebar-bottom .sidebar-new {
+  width: 48px;
+  height: 48px;
+  background: #fff;
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: 0 3px 12px rgba(23, 23, 28, 0.1);
+  font-size: 19px;
+}
+.sidebar-note {
+  padding: 8px 6px 0;
+  font-size: 11px;
+  line-height: 1.45;
+}
+@media (min-width: 801px) {
+  .sidebar {
+    width: 340px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar,
+  .sidebar-scrim,
+  .sidebar-chevron {
+    transition: none;
+    animation: none;
+  }
+}
