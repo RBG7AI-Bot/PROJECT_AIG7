@@ -65,7 +65,80 @@ const EXAMPLES = [
   "간단한 자기소개 글을 써줘",
   "우주복 입은 고양이 그려줘",
   "'만나서 반갑습니다'를 영어로 번역해줘",
+  "오늘 저녁 메뉴 세 가지 추천해줘",
+  "재미있는 농담 하나 해줘",
+  "이메일 문장을 정중하게 다듬어줘",
+  "주말 여행 계획 짜는 걸 도와줘",
+  "어려운 개념을 쉽게 설명해줘",
+  "시 한 편 써줘",
+  "사진을 올리면 무엇을 해줄 수 있어?",
+  "할 일 목록 정리하는 법 알려줘",
 ];
+
+const LAST_GREETING_KEY = "aig7-last-greeting";
+
+const GENERAL_GREETINGS = [
+  "무엇을 도와드릴까요?",
+  "오늘은 어떤 이야기를 나눠볼까요?",
+  "궁금한 게 있으면 뭐든 물어보세요!",
+  "반가워요! 오늘 기분은 어때요?",
+  "뭐부터 시작해볼까요?",
+  "아이디어가 필요하면 제가 도와줄게요.",
+  "오늘도 재미있는 대화 해봐요!",
+  "질문, 글쓰기, 그림까지 다 돼요.",
+];
+
+const TIME_GREETINGS: Record<string, string[]> = {
+  morning: [
+    "좋은 아침이에요! 오늘 계획은 뭐예요?",
+    "상쾌한 아침! 커피 한 잔 하며 시작해볼까요?",
+  ],
+  afternoon: [
+    "좋은 오후예요! 잠깐 쉬면서 얘기해요.",
+    "오후도 힘내요! 뭐 도와줄까요?",
+  ],
+  evening: [
+    "좋은 저녁이에요! 오늘 하루 어땠어요?",
+    "저녁 시간이에요. 맛있는 거 드셨나요?",
+  ],
+  night: [
+    "늦은 밤이네요. 잠들기 전에 뭐 궁금해요?",
+    "고요한 밤, 조용히 이야기 나눠봐요.",
+  ],
+};
+
+function pickGreeting(): string {
+  const hour = new Date().getHours();
+  const slot =
+    hour >= 5 && hour < 11
+      ? "morning"
+      : hour >= 11 && hour < 17
+        ? "afternoon"
+        : hour >= 17 && hour < 22
+          ? "evening"
+          : "night";
+  // 시간대 인사를 조금 더 자주 보여주되 일반 인사도 섞는다.
+  const pool = [...TIME_GREETINGS[slot], ...TIME_GREETINGS[slot], ...GENERAL_GREETINGS];
+  let last: string | null = null;
+  try {
+    last = localStorage.getItem(LAST_GREETING_KEY);
+  } catch {}
+  const candidates = pool.filter((g) => g !== last);
+  const picked = candidates[Math.floor(Math.random() * candidates.length)];
+  try {
+    localStorage.setItem(LAST_GREETING_KEY, picked);
+  } catch {}
+  return picked;
+}
+
+function pickExamples(): string[] {
+  const shuffled = [...EXAMPLES];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return shuffled.slice(0, 4);
+}
 
 function createConversation(): Conversation {
   return {
@@ -320,6 +393,8 @@ export default function Home() {
   const [models, setModels] = useState<string[]>([]);
   const [model, setModel] = useState("");
   const [greeting, setGreeting] = useState("무엇을 도와드릴까요?");
+  const [examples, setExamples] = useState<string[]>(EXAMPLES.slice(0, 4));
+  const customGreetingRef = useRef<string | null>(null);
   const [search, setSearch] = useState("");
   const [plusOpen, setPlusOpen] = useState(false);
   const [listening, setListening] = useState(false);
@@ -352,6 +427,9 @@ export default function Home() {
     const state = loadState();
     setConversations(state.conversations);
     setActiveId(state.activeId);
+    // 관리자 인사말이 오기 전까지는 랜덤 인사를 보여준다.
+    if (!customGreetingRef.current) setGreeting(pickGreeting());
+    setExamples(pickExamples());
   }, []);
 
   useEffect(() => {
@@ -367,7 +445,11 @@ export default function Home() {
         try {
           saved = localStorage.getItem(MODEL_KEY);
         } catch {}
-        if (data.greeting) setGreeting(data.greeting);
+        if (data.greeting) {
+          // 관리자 페이지에서 정한 인사말이 있으면 랜덤보다 우선한다.
+          customGreetingRef.current = data.greeting;
+          setGreeting(data.greeting);
+        }
           setImageConfigured(Boolean(data.imageConfigured));
         setModels(data.models);
         setModel(
@@ -910,6 +992,8 @@ export default function Home() {
     if (loading) return;
     setImageMode(null);
     setSidebarOpen(false);
+    if (!customGreetingRef.current) setGreeting(pickGreeting());
+    setExamples(pickExamples());
     if (active && active.messages.length === 0) return;
     const next = createConversation();
     setConversations((prev) => [next, ...prev].slice(0, MAX_CONVERSATIONS));
@@ -1080,7 +1164,7 @@ export default function Home() {
               <h2>{greeting}</h2>
               <p>아래에서 골라 시작하거나 직접 입력해 주세요.</p>
               <div className="examples">
-                {EXAMPLES.map((example) => (
+                {examples.map((example) => (
                   <button
                     type="button"
                     key={example}
