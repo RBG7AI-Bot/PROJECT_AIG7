@@ -21,8 +21,8 @@ export default function Image() {
         }}
       >
         <svg width="180" height="180" viewBox="0 0 64 64">
-          <path d="M7 50C7 29 17.5 13 32 13s25 16 25 37q0 5-6 5H13q-6 0-6-5z" fill="#a8d8f2" stroke="#7fb6d9" strokeWidth="2.2" />
-          <ellipse cx="21" cy="22" rx="6" ry="3.4" fill="#ffffff" opacity="0.85" />
+          <path d="M5.5 40C5.5 22 17 9 32 9c15 0 26.5 13 26.5 31 0 11-11 17.5-26.5 17.5C16.5 57.5 5.5 51 5.5 40z" fill="#a8d8f2" stroke="#7fb6d9" strokeWidth="2.2" />
+          <ellipse cx="20" cy="20" rx="6" ry="3.4" fill="#ffffff" opacity="0.85" />
           <path d="M23 36v2.4M41 36v2.4" stroke="#2f6f9f" strokeWidth="4" strokeLinecap="round" />
           <path d="M26 45q6 5 12 0" fill="none" stroke="#2f6f9f" strokeWidth="2.6" strokeLinecap="round" />
         </svg>
