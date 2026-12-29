@@ -3345,3 +3345,11 @@ textarea.admin-input { line-height: 1.43; }
   display: block;
   flex: 0 0 auto;
 }
+
+/* PWA 앱 설치 (사이드바 고정됨) */
+.sidebar-install-row { display: flex; align-items: center; }
+.sidebar-install-row .sidebar-install { flex: 1 1 auto; color: #0064e0; font-weight: 600; }
+.sidebar-install .sidebar-pinned-icon { display: grid; place-items: center; color: #0064e0; }
+.sidebar-install-dismiss { flex: 0 0 auto; width: 32px; height: 32px; border-radius: 50%; color: #8a8d91; font-size: 18px; line-height: 1; }
+.sidebar-install-dismiss:hover { background: #f0f2f5; color: #1c2b33; }
+.sidebar-install-hint { margin: 2px 8px 8px 44px; color: #65676b; font-size: 13px; line-height: 1.47; }

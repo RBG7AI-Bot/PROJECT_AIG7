@@ -53,7 +53,13 @@ type Conversation = {
   updatedAt: number;
 };
 
+type BeforeInstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+};
+
 const STORAGE_KEY = "aig7-conversations-v1";
+const INSTALL_DISMISSED_KEY = "aig7-install-dismissed";
 const MODEL_KEY = "aig7-model";
 // 기본 모델을 Gemini로 바꾼 뒤 한 번만 옛 기본값(GLM) 선택을 새 기본값으로 옮긴다.
 const MODEL_DEFAULT_V2_KEY = "aig7-model-default-v2";
@@ -759,6 +765,13 @@ export default function Home() {
   const customGreetingRef = useRef<string | null>(null);
   const [search, setSearch] = useState("");
   const [pinnedOpen, setPinnedOpen] = useState(true);
+  // PWA 설치: 브라우저가 주는 설치 프롬프트를 잡아두고, iOS는 안내 문구로 대신한다.
+  const installPromptRef = useRef<BeforeInstallPromptEvent | null>(null);
+  const [canInstall, setCanInstall] = useState(false);
+  const [isIOS, setIsIOS] = useState(false);
+  const [isStandalone, setIsStandalone] = useState(false);
+  const [installDismissed, setInstallDismissed] = useState(true);
+  const [installHint, setInstallHint] = useState("");
   const [sortNewest, setSortNewest] = useState(true);
   const sidebarTouchXRef = useRef<number | null>(null);
   const [plusOpen, setPlusOpen] = useState(false);
@@ -854,6 +867,71 @@ export default function Home() {
       }
     } catch {}
   }, []);
+
+  // PWA: 서비스 워커 등록 + 설치 가능 상태 감지
+  useEffect(() => {
+    if (
+      process.env.NODE_ENV === "production" &&
+      "serviceWorker" in navigator
+    ) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+    try {
+      setInstallDismissed(
+        localStorage.getItem(INSTALL_DISMISSED_KEY) === "1",
+      );
+      const standalone =
+        window.matchMedia("(display-mode: standalone)").matches ||
+        (navigator as Navigator & { standalone?: boolean }).standalone ===
+          true;
+      setIsStandalone(standalone);
+      setIsIOS(/iphone|ipad|ipod/i.test(navigator.userAgent));
+    } catch {}
+    const onBeforeInstall = (event: Event) => {
+      event.preventDefault();
+      installPromptRef.current = event as BeforeInstallPromptEvent;
+      setCanInstall(true);
+    };
+    const onInstalled = () => {
+      installPromptRef.current = null;
+      setCanInstall(false);
+      setIsStandalone(true);
+      setInstallHint("");
+    };
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
+
+  async function handleInstall() {
+    const promptEvent = installPromptRef.current;
+    if (promptEvent) {
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice.catch(() => null);
+      if (choice?.outcome === "accepted") {
+        installPromptRef.current = null;
+        setCanInstall(false);
+        setInstallHint("");
+      }
+      return;
+    }
+    setInstallHint(
+      isIOS
+        ? "사파리 아래 공유 버튼을 누르고 ‘홈 화면에 추가’를 선택해 주세요."
+        : "브라우저 메뉴에서 ‘앱 설치’ 또는 ‘홈 화면에 추가’를 선택해 주세요.",
+    );
+  }
+
+  function dismissInstall() {
+    setInstallDismissed(true);
+    setInstallHint("");
+    try {
+      localStorage.setItem(INSTALL_DISMISSED_KEY, "1");
+    } catch {}
+  }
 
   // localStorage는 브라우저에만 있으므로 첫 렌더 이후에 읽는다.
   useEffect(() => {
@@ -1583,6 +1661,37 @@ export default function Home() {
               </span>
               <span>꼼꼼이 마스코트 {mascotHidden ? "보이기" : "숨기기"}</span>
             </button>
+            {!isStandalone && !installDismissed && (
+              <>
+                <div className="sidebar-install-row">
+                  <button
+                    type="button"
+                    className="sidebar-pinned-item sidebar-install"
+                    onClick={handleInstall}
+                  >
+                    <span className="sidebar-pinned-icon" aria-hidden="true">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M12 3v12" />
+                        <path d="m7 11 5 5 5-5" />
+                        <path d="M4 21h16" />
+                      </svg>
+                    </span>
+                    <span>앱으로 설치{canInstall ? "" : ""}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="sidebar-install-dismiss"
+                    onClick={dismissInstall}
+                    aria-label="앱 설치 안내 닫기"
+                  >
+                    ×
+                  </button>
+                </div>
+                {installHint && (
+                  <p className="sidebar-install-hint">{installHint}</p>
+                )}
+              </>
+            )}
           </div>
         )}
 
