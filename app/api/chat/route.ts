@@ -463,8 +463,12 @@ export async function POST(request: Request) {
   for (const attempt of attempts.slice(0, hasImages ? 6 : MAX_ATTEMPTS)) {
     if (request.signal.aborted) break;
     // 대기 시간 제한은 첫 답변 조각을 받을 때까지 적용한다.
+    // Gemini는 생각(thinking) 단계 때문에 첫 조각이 늦을 수 있어 더 기다린다.
     const timeout = new AbortController();
-    const timer = setTimeout(() => timeout.abort(), ATTEMPT_TIMEOUT_MS);
+    const timer = setTimeout(
+      () => timeout.abort(),
+      attempt.provider === "gemini" ? 60_000 : ATTEMPT_TIMEOUT_MS,
+    );
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     try {
       const upstreamMessages = [
@@ -518,6 +522,10 @@ export async function POST(request: Request) {
                 model: attempt.model,
                 stream: true,
                 messages: upstreamMessages,
+                // Gemini는 기본 thinking이 길어 첫 답변이 늦어지므로 낮춘다.
+                ...(attempt.provider === "gemini"
+                  ? { reasoning_effort: "low" }
+                  : {}),
               },
         ),
         // 클라이언트가 중지하거나 연결을 끊으면 업스트림 요청도 함께 취소한다.
@@ -659,8 +667,13 @@ export async function POST(request: Request) {
         },
       });
       return textStreamResponse(stream, usedModel);
-    } catch {
-      console.warn("모델 연결 실패", attempt.provider, attempt.model);
+    } catch (err) {
+      console.warn(
+        "모델 연결 실패",
+        attempt.provider,
+        attempt.model,
+        err instanceof Error ? err.name : "unknown",
+      );
       await reader?.cancel().catch(() => {});
     } finally {
       clearTimeout(timer);
