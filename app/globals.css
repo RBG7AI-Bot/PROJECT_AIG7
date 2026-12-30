@@ -3757,3 +3757,19 @@ html[data-theme="dark"] .share-menu-item:hover{background:#3a3b3c}
 html[data-theme="dark"] .share-menu-icon.other{background:#3a3b3c;color:#e4e6eb}
 html[data-theme="dark"] .share-menu-cancel{background:#3a3b3c;color:#e4e6eb}
 @media (prefers-reduced-motion:reduce){.share-menu{animation:none}}
+
+/* 상단 고정: 꼼꼼이 슬라임 + 상태 알약(메뉴·새 대화 버튼 포함)을
+   화면 최상단에 fixed로 고정한다. 메시지 목록만 그 아래에서 스크롤되고,
+   헤더는 스크롤·iOS 주소창 변화에도 밀려나지 않는다.
+   메시지 상단 여백(101px)은 그대로라 첫 메시지와 겹치지 않는다. */
+.chat-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+}
+.chat-header .mascot-wrap {
+  position: relative;
+  z-index: 41;
+}
