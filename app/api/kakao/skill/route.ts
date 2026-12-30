@@ -1,0 +1,220 @@
+import { createHash } from "node:crypto";
+import { after, NextResponse } from "next/server";
+
+// 카카오 i 오픈빌더 스킬 서버.
+// - 요청: userRequest.utterance / userRequest.callbackUrl 을 읽는다.
+// - callbackUrl이 있으면 useCallback:true를 먼저 돌려주고(오픈빌더 5초 제한 회피),
+//   답변 완성 후 callbackUrl로 최종 simpleText를 POST한다(콜백 유효시간 1분).
+// - callbackUrl이 없으면 답변을 기다려 바로 simpleText로 응답한다.
+// 답변 생성은 기존 /api/chat 로직(모델 폴백·관리자 설정·로그)을 그대로 재사용한다.
+
+export const maxDuration = 60;
+
+type KakaoSkillRequest = {
+  userRequest?: {
+    utterance?: string;
+    callbackUrl?: string;
+    user?: { id?: string };
+  };
+  action?: { params?: Record<string, string> };
+} | null;
+
+const MAX_SIMPLE_TEXT = 1000;
+const MAX_OUTPUTS = 3;
+
+function simpleTextResponse(text: string) {
+  const clean = toPlainText(text) || "답변을 만들지 못했어요. 다시 물어봐 주세요.";
+  const chunks: string[] = [];
+  let rest = clean;
+  while (rest.length > 0 && chunks.length < MAX_OUTPUTS) {
+    if (rest.length <= MAX_SIMPLE_TEXT) {
+      chunks.push(rest);
+      break;
+    }
+    // 문장/줄 경계에서 자른다.
+    let cut = rest.lastIndexOf("\n", MAX_SIMPLE_TEXT);
+    if (cut < MAX_SIMPLE_TEXT * 0.5) cut = MAX_SIMPLE_TEXT;
+    chunks.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  if (rest.length > 0 && chunks.length === MAX_OUTPUTS) {
+    // 남은 내용은 웹 챗봇에서 이어 보도록 안내한다.
+    const note = "\n\n…길어서 여기까지만 보여드려요. 전체 답변은 웹 챗봇에서 확인해 주세요.";
+    chunks[MAX_OUTPUTS - 1] =
+      chunks[MAX_OUTPUTS - 1].slice(0, MAX_SIMPLE_TEXT - note.length) + note;
+  }
+  return {
+    version: "2.0",
+    template: {
+      outputs: chunks.map((chunk) => ({
+        simpleText: { text: chunk.slice(0, MAX_SIMPLE_TEXT) },
+      })),
+    },
+  };
+}
+
+// 카카오톡 simpleText는 마크다운을 렌더링하지 않으므로 서식을 걷어낸다.
+function toPlainText(markdown: string): string {
+  return markdown
+    .replace(/```[\s\S]*?```/g, (block) =>
+      block.replace(/```\w*\n?/g, "").trim(),
+    )
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, "$1 ($2)")
+    .replace(/^\s*\|?[\s:|-]+\|[\s:|-]*$/gm, "") // 표 구분선
+    .replace(/^\s*\|(.+)\|\s*$/gm, (_m, row: string) =>
+      row
+        .split("|")
+        .map((cell) => cell.trim())
+        .filter(Boolean)
+        .join(" · "),
+    )
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/\*([^*]+)\*/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+// 콜백 URL은 https 공개 주소만 허용한다(내부망/메타데이터 SSRF 방지).
+function validCallbackUrl(raw: string | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:") return null;
+    const host = url.hostname.toLowerCase();
+    if (
+      host === "localhost" ||
+      host.endsWith(".local") ||
+      host.endsWith(".internal") ||
+      /^\d+\.\d+\.\d+\.\d+$/.test(host) ||
+      host.includes(":")
+    ) {
+      return null;
+    }
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+async function generateReply(
+  request: Request,
+  utterance: string,
+  kakaoUserId: string | undefined,
+): Promise<string> {
+  const origin = new URL(request.url).origin;
+  // 카카오 사용자별로 /api/chat 속도 제한 버킷을 나눈다(원문 ID는 보내지 않음).
+  const bucket = createHash("sha256")
+    .update(kakaoUserId || "anonymous")
+    .digest("hex")
+    .slice(0, 16);
+  const res = await fetch(`${origin}/api/chat`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-forwarded-for": `kakao-${bucket}`,
+    },
+    body: JSON.stringify({
+      messages: [{ role: "user", content: utterance }],
+    }),
+    signal: AbortSignal.timeout(55_000),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as {
+      error?: string;
+    } | null;
+    throw new Error(data?.error || `chat ${res.status}`);
+  }
+  return res.text();
+}
+
+export async function GET() {
+  return NextResponse.json({
+    ok: true,
+    service: "PROJECT AIG7 Kakao skill",
+    usage: "POST Kakao i Open Builder skill payload to this URL",
+  });
+}
+
+export async function POST(request: Request) {
+  // 선택적 공유 비밀키. KAKAO_SKILL_SECRET를 등록하면 오픈빌더 스킬 헤더
+  // (x-kakao-skill-secret)에 같은 값을 넣어야 호출할 수 있다. 미등록 시 공개.
+  const secret = process.env.KAKAO_SKILL_SECRET?.trim();
+  if (secret && request.headers.get("x-kakao-skill-secret") !== secret) {
+    return NextResponse.json(
+      simpleTextResponse("인증에 실패했어요."),
+      { status: 401 },
+    );
+  }
+
+  let body: KakaoSkillRequest;
+  try {
+    body = (await request.json()) as KakaoSkillRequest;
+  } catch {
+    return NextResponse.json(simpleTextResponse("요청 형식이 올바르지 않아요."));
+  }
+
+  const utterance = String(body?.userRequest?.utterance ?? "").trim();
+  if (!utterance) {
+    return NextResponse.json(
+      simpleTextResponse("안녕하세요! 꼼꼼이예요. 궁금한 걸 물어봐 주세요."),
+    );
+  }
+  if (utterance.length > 4000) {
+    return NextResponse.json(
+      simpleTextResponse("질문이 너무 길어요. 4000자 이하로 줄여 주세요."),
+    );
+  }
+
+  const callbackUrl = validCallbackUrl(body?.userRequest?.callbackUrl);
+  const userId = body?.userRequest?.user?.id;
+
+  if (callbackUrl) {
+    // 먼저 콜백 사용을 알리고, 답변은 완성되는 대로 콜백으로 보낸다.
+    after(async () => {
+      let payload: ReturnType<typeof simpleTextResponse>;
+      try {
+        const reply = await generateReply(request, utterance, userId);
+        payload = simpleTextResponse(reply);
+      } catch (err) {
+        console.warn(
+          "카카오 스킬 답변 실패",
+          err instanceof Error ? err.message : "unknown",
+        );
+        payload = simpleTextResponse(
+          "지금은 답변을 만들 수 없어요. 잠시 후 다시 물어봐 주세요.",
+        );
+      }
+      try {
+        await fetch(callbackUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(10_000),
+        });
+      } catch (err) {
+        console.warn(
+          "카카오 콜백 전송 실패",
+          err instanceof Error ? err.name : "unknown",
+        );
+      }
+    });
+    return NextResponse.json({ version: "2.0", useCallback: true });
+  }
+
+  try {
+    const reply = await generateReply(request, utterance, userId);
+    return NextResponse.json(simpleTextResponse(reply));
+  } catch (err) {
+    console.warn(
+      "카카오 스킬 답변 실패",
+      err instanceof Error ? err.message : "unknown",
+    );
+    return NextResponse.json(
+      simpleTextResponse("지금은 답변을 만들 수 없어요. 잠시 후 다시 물어봐 주세요."),
+    );
+  }
+}
