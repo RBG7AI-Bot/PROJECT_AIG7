@@ -323,9 +323,6 @@ export default function AdminPage() {
       <main className="admin-shell">
         <form className="admin-card" onSubmit={login}>
           <h1 className="admin-login-title"><img className="admin-slime" src="/icon.svg" alt="꼼꼼이 슬라임" />PROJECT AIG7 Admin</h1>
-          <label className="admin-label" htmlFor="admin-password">
-            관리자 비밀번호
-          </label>
           <input
             id="admin-password"
             className="admin-input"
@@ -333,6 +330,8 @@ export default function AdminPage() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoComplete="current-password"
+            placeholder="admin password"
+            aria-label="admin password"
             required
           />
           {error && <p className="admin-error">{error}</p>}
