@@ -43,6 +43,16 @@ type CleanMessage = {
 const SYSTEM_PROMPT =
   "당신은 PROJECT AIG7의 친절한 AI 챗봇입니다. 한국어로 자연스럽고 명확하게 답하세요. 사용자가 다른 언어로 말하면 그 언어로 답하세요.";
 
+// Claude식 구조화 답변 형식. 관리자 커스텀 프롬프트가 있어도 항상 붙는다.
+const FORMAT_GUIDE = [
+  "답변 형식 지침:",
+  "- 비교·추천·여행·계획처럼 구조가 도움이 되는 질문은 먼저 한 줄 결론을 굵게 쓰고, 그다음 마크다운 표로 핵심을 비교한 뒤, 항목별로 짧게 설명하세요.",
+  "- 표는 열 3~4개 이내로 간결하게 만들고, 셀 내용은 짧게 쓰세요.",
+  "- 확실하지 않은 정보는 추정이라고 밝히고, 마지막에 주의사항이나 확인이 필요한 점을 한 줄로 덧붙이세요.",
+  "- 출처를 아는 경우에만 밝히고, 모르는 출처나 링크를 지어내지 마세요.",
+  "- 짧은 질문, 인사, 농담, 번역처럼 단순한 요청에는 표 없이 짧고 자연스럽게 답하세요.",
+].join("\n");
+
 // 브라우저의 BERT 감정 분석 결과를 답변 톤 지시로 바꾼다.
 const SENTIMENT_TONE: Record<string, string> = {
   positive:
@@ -356,6 +366,7 @@ export async function POST(request: Request) {
   const sentimentTone = sentimentLabel ? SENTIMENT_TONE[sentimentLabel] : null;
   const systemPrompt = [
     settings.systemPrompt || SYSTEM_PROMPT,
+    FORMAT_GUIDE,
     sentimentTone,
     searchContext,
   ]

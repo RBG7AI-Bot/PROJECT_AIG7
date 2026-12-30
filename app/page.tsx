@@ -38,6 +38,15 @@ type Message = {
   imagePrompt?: string;
   imageKind?: "generate" | "edit";
   imagePending?: boolean;
+  /** 여행·장소 답변에 붙는 무료(CC) 이미지 */
+  freeImages?: {
+    thumbUrl: string;
+    pageUrl: string;
+    title: string;
+    creator: string;
+    license: string;
+    source: string;
+  }[];
 };
 
 const SENTIMENT_BADGE: Record<Sentiment["label"], string> = {
@@ -1612,6 +1621,18 @@ export default function Home() {
       }));
 
     let reply = "";
+    // 여행·장소 질문이면 무료 이미지를 답변과 병렬로 가져온다(실패해도 무시).
+    const lastUser = [...history].reverse().find((m) => m.role === "user");
+    if (lastUser?.content) {
+      void fetch(`/api/images?q=${encodeURIComponent(lastUser.content)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (Array.isArray(data?.images) && data.images.length > 0) {
+            patchReply({ freeImages: data.images });
+          }
+        })
+        .catch(() => {});
+    }
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -2373,6 +2394,42 @@ export default function Home() {
                           alt={m.imagePrompt ?? "생성된 이미지"}
                           className="generated-image"
                         />
+                      )}
+                      {m.freeImages && m.freeImages.length > 0 && (
+                        <span className="free-images">
+                          <span className="free-images-grid">
+                            {m.freeImages.map((img) => (
+                              <a
+                                key={img.pageUrl}
+                                href={img.pageUrl}
+                                target="_blank"
+                                rel="noreferrer noopener"
+                                title={img.title || "이미지 출처"}
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={img.thumbUrl}
+                                  alt={img.title || "관련 이미지"}
+                                  loading="lazy"
+                                  referrerPolicy="no-referrer"
+                                />
+                                <span className="free-images-source">
+                                  {img.source || "Openverse"}
+                                </span>
+                              </a>
+                            ))}
+                          </span>
+                          <span className="free-images-credit">
+                            무료 이미지 · Openverse (CC)
+                            {m.freeImages[0]?.creator
+                              ? ` · ${m.freeImages
+                                  .map((i) => i.creator)
+                                  .filter(Boolean)
+                                  .slice(0, 2)
+                                  .join(", ")}`
+                              : ""}
+                          </span>
+                        </span>
                       )}
                     <ReactMarkdown
                       remarkPlugins={[remarkGfm]}

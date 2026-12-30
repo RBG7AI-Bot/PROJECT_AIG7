@@ -487,6 +487,46 @@ button:disabled {
   font-size: 12px;
 }
 
+/* 무료(CC) 이미지 그리드 */
+.free-images {
+  display: block;
+  margin: 0 0 10px;
+}
+.free-images-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  border-radius: 14px;
+  overflow: hidden;
+}
+.free-images-grid a {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 3;
+  background: #e4e6eb;
+}
+.free-images-grid img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.free-images-source {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  color: #fff;
+  font-size: 10px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+.free-images-credit {
+  display: block;
+  text-align: right;
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 4px;
+}
+
 .code-block {
   margin: 0.6em 0;
   text-align: right;
