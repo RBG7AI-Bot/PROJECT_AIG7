@@ -441,7 +441,8 @@ export async function searchFreeImages(
   const perPlace = places.length === 1 ? 3 : 1;
   const results: FreeImage[][] = [];
   for (const place of places) {
-    let found = await searchPlace(place, perPlace);
+    // Commons에 갤럭시북 사진이 없어, 가장 가까운 삼성 노트북 대표 파일을 쓴다.
+    let found = place.en === "Samsung Notebook" ? await fallbackImage(place) : await searchPlace(place, perPlace);
     if (found.length === 0) found = await searchPlace(place, perPlace); // Commons 간헐적 빈 결과 재시도
     results.push(found.length > 0 ? found : await fallbackImage(place));
   }
