@@ -1,5 +1,5 @@
 /* PROJECT AIG7 서비스 워커: 앱 껍데기만 캐시하고, API/채팅 응답은 절대 캐시하지 않는다. */
-const CACHE = "aig7-shell-v1";
+const CACHE = "aig7-shell-v2";
 const SHELL = [
   "/",
   "/offline.html",
