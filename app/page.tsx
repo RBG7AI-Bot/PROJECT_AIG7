@@ -16,6 +16,7 @@ import {
   processFiles,
   type Attachment,
 } from "@/lib/attachments";
+import { extractMapPlaces, kakaoMapUrl } from "@/lib/kakao-map";
 import {
   analyzeSentiment,
   isSentimentModelReady,
@@ -2338,6 +2339,14 @@ export default function Home() {
           {messages.map((m, i) => {
             const isLast = i === messages.length - 1;
             const writing = loading && isLast && m.role === "assistant";
+            // 장소 답변에는 카카오맵 버튼을 붙인다(직전 사용자 질문 기준).
+            const prevUser = [...messages.slice(0, i)]
+              .reverse()
+              .find((p) => p.role === "user");
+            const mapPlaces =
+              m.role === "assistant" && m.content && !m.error && !writing
+                ? extractMapPlaces(prevUser?.content ?? "", m.content)
+                : [];
             return (
               <div key={i} className={`message-row ${m.role}`}>
                 {m.role === "assistant" && (
@@ -2443,6 +2452,22 @@ export default function Home() {
                     >
                         {m.content}
                       </ReactMarkdown>
+                      {mapPlaces.length > 0 && (
+                        <span className="kakao-map-links">
+                          {mapPlaces.map((place) => (
+                            <a
+                              key={place.query}
+                              className="kakao-map-button"
+                              href={kakaoMapUrl(place.query)}
+                              target="_blank"
+                              rel="noreferrer noopener"
+                              aria-label={`카카오맵에서 ${place.label} 보기`}
+                            >
+                              📍 {place.label} · 카카오맵
+                            </a>
+                          ))}
+                        </span>
+                      )}
                     </>
                   )}
                   {m.stopped && <p className="note">답변이 중지되었습니다.</p>}
