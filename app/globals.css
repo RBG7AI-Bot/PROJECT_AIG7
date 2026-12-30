@@ -2407,18 +2407,18 @@ body {
   width: 38px;
   height: 38px;
 }
-.sidebar-bottom .sidebar-search {
+.sidebar-search {
   flex: 1;
   min-width: 0;
 }
-.sidebar-bottom .sidebar-search input {
+.sidebar-search input {
   width: 100%;
   padding: 13px 18px;
   border: none;
   background: #eeeef3;
   font-size: 16px;
 }
-.sidebar-bottom .sidebar-search input:focus {
+.sidebar-search input:focus {
   background: #e6e6ee;
 }
 .sidebar-bottom .sidebar-new {
@@ -2795,12 +2795,12 @@ body {
 .sidebar-avatar {
   background: rgba(0, 100, 224, 0.12);
 }
-.sidebar-bottom .sidebar-search input {
+.sidebar-search input {
   background: #f0f2f5;
   color: var(--text);
   border-radius: 999px;
 }
-.sidebar-bottom .sidebar-search input:focus {
+.sidebar-search input:focus {
   background: #ffffff;
   outline: 2px solid #0064e0;
   outline-offset: -2px;
@@ -3416,8 +3416,8 @@ html[data-theme="dark"] .sidebar-pinned-item:hover, html[data-theme="dark"] .sid
 html[data-theme="dark"] .sidebar-list li:hover, html[data-theme="dark"] .sidebar-list li.active { background: #3a3b3c; }
 html[data-theme="dark"] .sidebar-list li.active .chat-title { color: #0082fb; }
 html[data-theme="dark"] .sidebar-avatar { background: rgba(0, 130, 251, 0.2); }
-html[data-theme="dark"] .sidebar-bottom .sidebar-search input { background: #3a3b3c; color: #e4e6eb; }
-html[data-theme="dark"] .sidebar-bottom .sidebar-search input:focus { background: #242526; outline-color: #0082fb; }
+html[data-theme="dark"] .sidebar-search input { background: #3a3b3c; color: #e4e6eb; }
+html[data-theme="dark"] .sidebar-search input:focus { background: #242526; outline-color: #0082fb; }
 html[data-theme="dark"] .sidebar-install-row .sidebar-install, html[data-theme="dark"] .sidebar-install .sidebar-pinned-icon { color: #0082fb; }
 html[data-theme="dark"] .sidebar-install-dismiss:hover { background: #3a3b3c; color: #e4e6eb; }
 html[data-theme="dark"] .sidebar-install-hint, html[data-theme="dark"] .sidebar-note, html[data-theme="dark"] .sidebar-empty { color: #b0b3b8; }
@@ -3675,3 +3675,10 @@ html[data-theme="dark"] .model-pill:hover {
 .chat-footer {
   padding-top: 2px;
 }
+
+
+/* 사이드바: 검색 상단, 관리자 페이지 하단 */
+.sidebar-search-top { padding: 0 2px 4px; }
+.sidebar-search-top input { width: 100%; }
+.sidebar-admin-bottom { margin-top: 6px; }
+.sidebar-bottom { justify-content: space-between; }

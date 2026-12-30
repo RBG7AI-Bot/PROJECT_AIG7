@@ -1947,6 +1947,20 @@ export default function Home() {
       >
         <div className="sidebar-brand">PROJECT AIG7</div>
 
+        <div className="sidebar-search sidebar-search-top">
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="검색"
+            aria-label="대화 검색"
+            name="aig7-chat-search"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+          />
+        </div>
+
         <button
           type="button"
           className="sidebar-section sidebar-section-toggle"
@@ -1960,11 +1974,6 @@ export default function Home() {
         </button>
         {pinnedOpen && (
           <div className="sidebar-pinned">
-            <a className="sidebar-pinned-item" href="/admin">
-              <span className="sidebar-pinned-icon" aria-hidden="true">▦</span>
-              <span>관리자 페이지</span>
-              <span className="sidebar-pinned-arrow" aria-hidden="true">›</span>
-            </a>
             <button
               type="button"
               className="sidebar-pinned-item"
@@ -2097,23 +2106,16 @@ export default function Home() {
           )}
         </ul>
 
+        <a className="sidebar-pinned-item sidebar-admin-bottom" href="/admin">
+          <span className="sidebar-pinned-icon" aria-hidden="true">▦</span>
+          <span>관리자 페이지</span>
+          <span className="sidebar-pinned-arrow" aria-hidden="true">›</span>
+        </a>
+
         <div className="sidebar-bottom">
           <span className="sidebar-avatar" aria-hidden="true">
             <MascotFace mood="happy" />
           </span>
-          <div className="sidebar-search">
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="검색"
-              aria-label="대화 검색"
-              name="aig7-chat-search"
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="off"
-              spellCheck={false}
-            />
-          </div>
           <button
             type="button"
             className="sidebar-new"
