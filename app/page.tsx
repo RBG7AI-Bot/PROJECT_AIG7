@@ -1621,18 +1621,7 @@ export default function Home() {
       }));
 
     let reply = "";
-    // 여행·장소 질문이면 무료 이미지를 답변과 병렬로 가져온다(실패해도 무시).
     const lastUser = [...history].reverse().find((m) => m.role === "user");
-    if (lastUser?.content) {
-      void fetch(`/api/images?q=${encodeURIComponent(lastUser.content)}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => {
-          if (Array.isArray(data?.images) && data.images.length > 0) {
-            patchReply({ freeImages: data.images });
-          }
-        })
-        .catch(() => {});
-    }
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -1677,6 +1666,22 @@ export default function Home() {
 
       if (!reply.trim()) {
         throw new Error("AI 답변을 받지 못했어요. 다시 시도해주세요.");
+      }
+      // 이미지는 답변 속 추천 지명을 기준으로 붙인다. 질문만으로 검색하면
+      // 무관한 사진이 나올 수 있어 답변 완성 뒤에 요청한다(실패해도 무시).
+      if (lastUser?.content) {
+        void fetch("/api/images", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ q: lastUser.content, answer: reply }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data) => {
+            if (Array.isArray(data?.images) && data.images.length > 0) {
+              patchReply({ freeImages: data.images });
+            }
+          })
+          .catch(() => {});
       }
       if (autoReadRef.current) speak(reply, `${id}-auto`);
     } catch (err) {
@@ -2414,13 +2419,13 @@ export default function Home() {
                                   referrerPolicy="no-referrer"
                                 />
                                 <span className="free-images-source">
-                                  {img.source || "Openverse"}
+                                  {img.source || "Commons"}
                                 </span>
                               </a>
                             ))}
                           </span>
                           <span className="free-images-credit">
-                            무료 이미지 · Openverse (CC)
+                            무료 이미지 · {m.freeImages[0]?.source || "Wikimedia Commons"}
                             {m.freeImages[0]?.creator
                               ? ` · ${m.freeImages
                                   .map((i) => i.creator)

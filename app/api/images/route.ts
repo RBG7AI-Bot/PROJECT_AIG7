@@ -1,24 +1,32 @@
 import { NextResponse } from "next/server";
-import {
-  buildImageQuery,
-  isImageTopic,
-  searchFreeImages,
-} from "@/lib/free-images";
+import { isImageTopic, searchFreeImages } from "@/lib/free-images";
 import { isRateLimited } from "@/lib/server";
 
-// 여행·장소 질문에 붙일 무료(CC) 이미지를 키 없이 가져온다(Openverse).
-// 주제가 아니거나 실패하면 빈 배열이라 답변에는 아무 영향이 없다.
-export async function GET(request: Request) {
-  const q = new URL(request.url).searchParams.get("q")?.trim() ?? "";
-  if (!q || q.length > 200 || !isImageTopic(q)) {
+// 여행·장소 질문에 붙일 무료 이미지를 키 없이 가져온다(Wikimedia Commons).
+// 답변 속 추천 지명을 기준으로 검색하고, 확실하지 않으면 빈 배열이다.
+async function handle(request: Request, question: string, answer?: string) {
+  if (!question || question.length > 200 || !isImageTopic(question)) {
     return NextResponse.json({ images: [] });
   }
   if (await isRateLimited(request, "images", 20)) {
     return NextResponse.json({ images: [] });
   }
-  const images = await searchFreeImages(buildImageQuery(q));
-  return NextResponse.json(
-    { images },
-    { headers: { "Cache-Control": "public, max-age=3600" } },
-  );
+  const images = await searchFreeImages(question, answer);
+  return NextResponse.json({ images });
+}
+
+export async function GET(request: Request) {
+  const q = new URL(request.url).searchParams.get("q")?.trim() ?? "";
+  return handle(request, q);
+}
+
+export async function POST(request: Request) {
+  const body = (await request.json().catch(() => null)) as {
+    q?: unknown;
+    answer?: unknown;
+  } | null;
+  const q = typeof body?.q === "string" ? body.q.trim() : "";
+  const answer =
+    typeof body?.answer === "string" ? body.answer.slice(0, 8000) : undefined;
+  return handle(request, q, answer);
 }
