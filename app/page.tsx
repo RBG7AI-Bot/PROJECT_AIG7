@@ -2425,7 +2425,7 @@ export default function Home() {
                             ))}
                           </span>
                           <span className="free-images-credit">
-                            무료 이미지 · {m.freeImages[0]?.source || "Wikimedia Commons"}
+                            관련 이미지 · {m.freeImages[0]?.source || "Wikimedia Commons"}
                             {m.freeImages[0]?.creator
                               ? ` · ${m.freeImages
                                   .map((i) => i.creator)

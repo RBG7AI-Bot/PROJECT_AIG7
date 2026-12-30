@@ -1,4 +1,7 @@
-// 키 없이 쓰는 무료 이미지: Wikimedia Commons.
+// 관련 이미지: Google Custom Search(이미지)가 설정돼 있으면 1순위,
+// 없거나 실패하면 키 없이 쓰는 Wikimedia Commons로 폴백한다.
+// Google 키는 GOOGLE_CUSTOM_SEARCH_API_KEY + GOOGLE_CUSTOM_SEARCH_CX
+// 환경 변수로만 읽고, 값은 로그에 남기지 않는다.
 // 관련성 원칙: 답변에 실제로 등장한 지명을 특정해 검색하고, 파일 제목에 그
 // 지명이 들어간 사진만 쓴다. 확실하지 않으면 이미지를 붙이지 않는다.
 // (Openverse 익명 검색은 "Japan small town" 같은 일반 질의에 NASA 지구 사진
@@ -427,13 +430,98 @@ async function fallbackImage(place: Place): Promise<FreeImage[]> {
   }
 }
 
+// Google Custom Search 이미지 검색. 환경 변수가 둘 다 있을 때만 동작하고,
+// 형식이 이상하거나 호출이 실패하면 빈 배열을 돌려 Wikimedia로 폴백한다.
+// 무료 한도는 하루 100건이라 개체마다 1회만 호출하고 결과는 캐시한다.
+function googleSearchConfig(): { apiKey: string; cx: string } | null {
+  const apiKey = process.env.GOOGLE_CUSTOM_SEARCH_API_KEY?.trim() ?? "";
+  const cx = process.env.GOOGLE_CUSTOM_SEARCH_CX?.trim() ?? "";
+  if (apiKey.length < 20 || !/^[\w:.-]{8,}$/.test(cx)) return null;
+  return { apiKey, cx };
+}
+
+async function searchGooglePlace(
+  place: Place,
+  limit: number,
+): Promise<FreeImage[]> {
+  const config = googleSearchConfig();
+  if (!config) return [];
+  const url = new URL("https://www.googleapis.com/customsearch/v1");
+  url.searchParams.set("key", config.apiKey);
+  url.searchParams.set("cx", config.cx);
+  url.searchParams.set("q", place.ko);
+  url.searchParams.set("searchType", "image");
+  url.searchParams.set("safe", "active");
+  url.searchParams.set("num", "3");
+  url.searchParams.set("hl", "ko");
+  url.searchParams.set(
+    "fields",
+    "items(title,link,displayLink,image/thumbnailLink,image/contextLink,image/width,image/height)",
+  );
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      items?: {
+        title?: unknown;
+        link?: unknown;
+        displayLink?: unknown;
+        image?: {
+          thumbnailLink?: unknown;
+          contextLink?: unknown;
+          width?: unknown;
+          height?: unknown;
+        };
+      }[];
+    };
+    const out: FreeImage[] = [];
+    const seen = new Set<string>();
+    for (const item of data.items ?? []) {
+      const title = typeof item.title === "string" ? item.title : "";
+      const link = typeof item.link === "string" ? item.link : "";
+      const thumb =
+        typeof item.image?.thumbnailLink === "string"
+          ? item.image.thumbnailLink
+          : link;
+      const pageUrl =
+        typeof item.image?.contextLink === "string"
+          ? item.image.contextLink
+          : link;
+      if (!thumb.startsWith("https://") || !pageUrl.startsWith("https://")) {
+        continue;
+      }
+      if (REJECT_RE.test(title)) continue;
+      if (seen.has(thumb)) continue;
+      seen.add(thumb);
+      out.push({
+        thumbUrl: thumb,
+        pageUrl,
+        title: title.slice(0, 80),
+        creator:
+          typeof item.displayLink === "string"
+            ? item.displayLink.slice(0, 60)
+            : "",
+        license: "",
+        source: "Google 이미지 검색",
+      });
+      if (out.length >= limit) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 export async function searchFreeImages(
   question: string,
   answer?: string,
 ): Promise<FreeImage[]> {
   const places = pickPlaces(question, answer);
   if (places.length === 0) return [];
-  const key = places.map((p) => p.en).join("|").toLowerCase();
+  const google = googleSearchConfig() !== null;
+  const key =
+    (google ? "google|" : "commons|") +
+    places.map((p) => p.en).join("|").toLowerCase();
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.images;
 
@@ -441,10 +529,15 @@ export async function searchFreeImages(
   const perPlace = places.length === 1 ? 3 : 1;
   const results: FreeImage[][] = [];
   for (const place of places) {
-    // Commons에 갤럭시북 사진이 없어, 가장 가까운 삼성 노트북 대표 파일을 쓴다.
-    let found = place.en === "Samsung Notebook" ? await fallbackImage(place) : await searchPlace(place, perPlace);
-    if (found.length === 0) found = await searchPlace(place, perPlace); // Commons 간헐적 빈 결과 재시도
-    results.push(found.length > 0 ? found : await fallbackImage(place));
+    // Google 이미지 검색이 설정돼 있으면 먼저 쓰고, 비면 Commons로 폴백.
+    let found = google ? await searchGooglePlace(place, perPlace) : [];
+    if (found.length === 0) {
+      // Commons에 갤럭시북 사진이 없어, 가장 가까운 삼성 노트북 대표 파일을 쓴다.
+      found = place.en === "Samsung Notebook" ? await fallbackImage(place) : await searchPlace(place, perPlace);
+      if (found.length === 0) found = await searchPlace(place, perPlace); // Commons 간헐적 빈 결과 재시도
+      if (found.length === 0) found = await fallbackImage(place);
+    }
+    results.push(found);
   }
   const images = results.flat().slice(0, 3);
   if (images.length > 0) cache.set(key, { at: Date.now(), images });
