@@ -3697,3 +3697,21 @@ html[data-theme="dark"] .model-pill:hover {
 }
 .sidebar-admin-icon:hover { opacity: 1; background: #f0f2f5; }
 html[data-theme="dark"] .sidebar-admin-icon:hover { background: #3a3b3c; }
+
+/* 공유 메뉴: 카카오톡 / URL 복사 / 다른 앱 */
+.share-menu-backdrop{position:fixed;inset:0;z-index:95;background:rgba(28,43,51,.45);display:flex;align-items:flex-end;justify-content:center}
+.share-menu{background:#fff;color:#1c2b33;width:min(420px,calc(100vw - 24px));margin-bottom:calc(16px + env(safe-area-inset-bottom,0px));border-radius:20px;padding:14px;box-shadow:0 12px 40px rgba(28,43,51,.3);animation:share-toast-in 180ms ease-out}
+.share-menu-title{font-size:16px;font-weight:700;padding:4px 8px 10px}
+.share-menu-item{display:flex;align-items:center;gap:12px;width:100%;padding:12px 8px;border:0;background:none;font-size:15px;font-weight:600;color:inherit;cursor:pointer;border-radius:12px;text-align:left}
+.share-menu-item:hover{background:#f0f2f5}
+.share-menu-icon{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.share-menu-icon svg{width:22px;height:22px}
+.share-menu-icon.kakao{background:#fee500;color:#3c1e1e}
+.share-menu-icon.link{background:#e7f3ff;color:#0064e0}
+.share-menu-icon.other{background:#f0f2f5;color:#1c2b33}
+.share-menu-cancel{width:100%;margin-top:8px;padding:12px;border:0;border-radius:12px;background:#f0f2f5;font-size:15px;font-weight:600;color:#1c2b33;cursor:pointer}
+html[data-theme="dark"] .share-menu{background:#242526;color:#e4e6eb}
+html[data-theme="dark"] .share-menu-item:hover{background:#3a3b3c}
+html[data-theme="dark"] .share-menu-icon.other{background:#3a3b3c;color:#e4e6eb}
+html[data-theme="dark"] .share-menu-cancel{background:#3a3b3c;color:#e4e6eb}
+@media (prefers-reduced-motion:reduce){.share-menu{animation:none}}

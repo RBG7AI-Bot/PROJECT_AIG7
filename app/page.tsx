@@ -809,26 +809,12 @@ function ShareIcon() {
   );
 }
 
-// Web Share API가 있으면 공유 시트를 열고, 없으면 클립보드에 복사한다.
-async function shareText(
-  text: string,
-  title: string,
-): Promise<"shared" | "copied" | "cancelled" | "failed"> {
-  if (typeof navigator !== "undefined" && "share" in navigator) {
-    try {
-      await navigator.share({ title, text });
-      return "shared";
-    } catch (error) {
-      // 사용자가 공유 시트를 닫은 경우
-      if (error instanceof DOMException && error.name === "AbortError") {
-        return "cancelled";
-      }
-      // 그 외 오류는 클립보드 복사로 넘어간다.
-    }
-  }
+// 공유: 카카오톡(복사+앱 열기 시도), URL 복사, 다른 앱(Web Share) 메뉴를 제공한다.
+// 카카오 SDK 키 없이 동작한다. 정식 카카오 공유(친구 선택)는 카카오 앱 키가 필요하다.
+async function copyTextToClipboard(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
-    return "copied";
+    return true;
   } catch {
     try {
       const area = document.createElement("textarea");
@@ -839,11 +825,111 @@ async function shareText(
       area.select();
       const ok = document.execCommand("copy");
       area.remove();
-      return ok ? "copied" : "failed";
+      return ok;
     } catch {
-      return "failed";
+      return false;
     }
   }
+}
+
+function siteUrl(): string {
+  return typeof window !== "undefined" ? window.location.origin + "/" : "";
+}
+
+async function shareText(
+  text: string,
+  title: string,
+): Promise<"shared" | "copied" | "cancelled" | "failed"> {
+  const url = siteUrl();
+  if (typeof navigator !== "undefined" && "share" in navigator) {
+    try {
+      await navigator.share({ title, text, url });
+      return "shared";
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        return "cancelled";
+      }
+    }
+  }
+  return (await copyTextToClipboard(`${text}\n\n${url}`)) ? "copied" : "failed";
+}
+
+function ShareMenu({
+  getText,
+  title,
+  onToast,
+  onClose,
+}: {
+  getText: () => string;
+  title: string;
+  onToast: (message: string) => void;
+  onClose: () => void;
+}) {
+  const url = siteUrl();
+
+  async function shareKakao() {
+    const ok = await copyTextToClipboard(`${getText()}\n\n${url}`);
+    onClose();
+    if (!ok) {
+      onToast("공유하지 못했어요");
+      return;
+    }
+    onToast("복사됐어요. 카카오톡 대화창에 붙여넣어 주세요");
+    // 모바일에서는 카카오톡 앱 열기를 시도한다 (데스크톱에서는 복사만).
+    if (/Android|iPhone|iPad/i.test(navigator.userAgent)) {
+      window.setTimeout(() => {
+        window.location.href = "kakaotalk://";
+      }, 350);
+    }
+  }
+
+  async function copyUrl() {
+    const ok = await copyTextToClipboard(url);
+    onClose();
+    onToast(ok ? "URL이 복사됐어요" : "URL을 복사하지 못했어요");
+  }
+
+  async function shareOther() {
+    onClose();
+    const result = await shareText(getText(), title);
+    if (result === "copied") onToast("복사됐어요");
+    else if (result === "failed") onToast("공유하지 못했어요");
+  }
+
+  return (
+    <div className="share-menu-backdrop" onClick={onClose}>
+      <div
+        className="share-menu"
+        role="dialog"
+        aria-modal="true"
+        aria-label="공유 방법 선택"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="share-menu-title">공유하기</div>
+        <button type="button" className="share-menu-item" onClick={() => void shareKakao()}>
+          <span className="share-menu-icon kakao" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3C6.5 3 2 6.6 2 11c0 2.9 1.9 5.4 4.7 6.8L5.6 21l3.9-2.1c.8.2 1.6.3 2.5.3 5.5 0 10-3.6 10-8S17.5 3 12 3Z"/></svg>
+          </span>
+          <span>카카오톡으로 공유</span>
+        </button>
+        <button type="button" className="share-menu-item" onClick={() => void copyUrl()}>
+          <span className="share-menu-icon link" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M10 14a5 5 0 0 0 7.1 0l2.4-2.4a5 5 0 0 0-7.1-7.1L11 5.9"/><path d="M14 10a5 5 0 0 0-7.1 0L4.5 12.4a5 5 0 0 0 7.1 7.1L13 18.1"/></svg>
+          </span>
+          <span>URL 복사</span>
+        </button>
+        <button type="button" className="share-menu-item" onClick={() => void shareOther()}>
+          <span className="share-menu-icon other" aria-hidden="true">
+            <ShareIcon />
+          </span>
+          <span>다른 앱으로 공유</span>
+        </button>
+        <button type="button" className="share-menu-cancel" onClick={onClose}>
+          닫기
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function ShareButton({
@@ -855,21 +941,22 @@ function ShareButton({
   title: string;
   onToast: (message: string) => void;
 }) {
-  async function share() {
-    const result = await shareText(getText(), title);
-    if (result === "copied") onToast("복사됐어요");
-    else if (result === "failed") onToast("공유하지 못했어요");
-  }
-
+  const [open, setOpen] = useState(false);
   return (
-    <button
-      type="button"
-      className="text-button voice-button"
-      onClick={() => void share()}
-      aria-label="답변 공유하기"
-    >
-      <ShareIcon /> 공유
-    </button>
+    <>
+      <button
+        type="button"
+        className="text-button voice-button"
+        onClick={() => setOpen(true)}
+        aria-label="답변 공유하기"
+        aria-haspopup="dialog"
+      >
+        <ShareIcon /> 공유
+      </button>
+      {open && (
+        <ShareMenu getText={getText} title={title} onToast={onToast} onClose={() => setOpen(false)} />
+      )}
+    </>
   );
 }
 
@@ -1330,21 +1417,22 @@ export default function Home() {
     });
   }
 
-  async function shareConversation() {
+  const [conversationShareOpen, setConversationShareOpen] = useState(false);
+
+  function conversationShareText() {
     const lines = messages
       .filter((m) => m.content && !m.error)
       .map((m) => `${m.role === "user" ? "나" : "꼼꼼이"}: ${m.content}`);
-    if (lines.length === 0) {
+    const title = active?.title || "PROJECT AIG7 대화";
+    return `${title}\n\n${lines.join("\n\n")}`;
+  }
+
+  function shareConversation() {
+    if (messages.filter((m) => m.content && !m.error).length === 0) {
       showToast("공유할 대화가 없어요");
       return;
     }
-    const title = active?.title || "PROJECT AIG7 대화";
-    const result = await shareText(
-      `${title}\n\n${lines.join("\n\n")}`,
-      title,
-    );
-    if (result === "copied") showToast("복사됐어요");
-    else if (result === "failed") showToast("공유하지 못했어요");
+    setConversationShareOpen(true);
   }
 
   function toggleAutoRead() {
@@ -1988,7 +2076,7 @@ export default function Home() {
             <button
               type="button"
               className="sidebar-pinned-item"
-              onClick={() => void shareConversation()}
+              onClick={shareConversation}
               disabled={messages.length === 0}
             >
               <span className="sidebar-pinned-icon" aria-hidden="true">
@@ -2815,6 +2903,14 @@ export default function Home() {
         </form>
         </div>
 
+        {conversationShareOpen && (
+          <ShareMenu
+            getText={conversationShareText}
+            title={active?.title || "PROJECT AIG7 대화"}
+            onToast={showToast}
+            onClose={() => setConversationShareOpen(false)}
+          />
+        )}
         {toast && (
           <div className="share-toast" role="status" aria-live="polite">
             {toast}
