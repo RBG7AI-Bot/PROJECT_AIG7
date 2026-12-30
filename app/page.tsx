@@ -864,6 +864,76 @@ async function shareText(
   return (await copyTextToClipboard(`${text}\n\n${url}`)) ? "copied" : "failed";
 }
 
+// 카카오 설정(로그인 가능 여부·JS 키·로그인 사용자)은 한 번만 받아 캐시한다.
+interface KakaoConfig {
+  loginConfigured: boolean;
+  shareConfigured: boolean;
+  javascriptKey: string | null;
+  user: { nickname: string } | null;
+}
+let kakaoConfigPromise: Promise<KakaoConfig | null> | null = null;
+function loadKakaoConfig(): Promise<KakaoConfig | null> {
+  kakaoConfigPromise ??= fetch("/api/kakao/config")
+    .then((r) => (r.ok ? (r.json() as Promise<KakaoConfig>) : null))
+    .catch(() => null);
+  return kakaoConfigPromise;
+}
+
+declare global {
+  interface Window {
+    Kakao?: {
+      init: (key: string) => void;
+      isInitialized: () => boolean;
+      Share: {
+        sendDefault: (settings: Record<string, unknown>) => void;
+      };
+    };
+  }
+}
+
+let kakaoSdkPromise: Promise<boolean> | null = null;
+function loadKakaoSdk(javascriptKey: string): Promise<boolean> {
+  kakaoSdkPromise ??= new Promise<boolean>((resolve) => {
+    const done = () => {
+      try {
+        if (!window.Kakao) return resolve(false);
+        if (!window.Kakao.isInitialized()) window.Kakao.init(javascriptKey);
+        resolve(true);
+      } catch {
+        resolve(false);
+      }
+    };
+    if (window.Kakao) return done();
+    const script = document.createElement("script");
+    script.src = "https://t1.kakaocdn.net/kakao_js_sdk/2.7.4/kakao.min.js";
+    script.async = true;
+    script.onload = done;
+    script.onerror = () => resolve(false);
+    document.head.appendChild(script);
+  });
+  return kakaoSdkPromise;
+}
+
+// JS 키가 등록돼 있으면 정식 카카오톡 공유(친구 선택 창)를 쓰고,
+// 없거나 실패하면 false를 돌려 기존 복사 방식으로 넘어간다.
+async function tryKakaoSdkShare(text: string, url: string): Promise<boolean> {
+  try {
+    const config = await loadKakaoConfig();
+    if (!config?.javascriptKey) return false;
+    if (!(await loadKakaoSdk(config.javascriptKey))) return false;
+    const excerpt = text.length > 180 ? `${text.slice(0, 180)}…` : text;
+    window.Kakao?.Share.sendDefault({
+      objectType: "text",
+      text: excerpt,
+      link: { mobileWebUrl: url, webUrl: url },
+      buttonTitle: "꼼꼼이 열기",
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function ShareMenu({
   getText,
   title,
@@ -878,6 +948,10 @@ function ShareMenu({
   const url = siteUrl();
 
   async function shareKakao() {
+    if (await tryKakaoSdkShare(getText(), url)) {
+      onClose();
+      return;
+    }
     const ok = await copyTextToClipboard(`${getText()}\n\n${url}`);
     onClose();
     if (!ok) {
@@ -1175,6 +1249,37 @@ export default function Home() {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(""), 2000);
   }
+  // 카카오 로그인: 키가 등록되기 전에는 버튼을 눌러도 설정 안내만 나온다.
+  const [kakaoUser, setKakaoUser] = useState<string | null>(null);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const kakao = params.get("kakao");
+    if (kakao) {
+      params.delete("kakao");
+      const query = params.toString();
+      window.history.replaceState(
+        null,
+        "",
+        window.location.pathname + (query ? `?${query}` : ""),
+      );
+      if (kakao === "login") showToast("카카오 로그인 됐어요");
+      else if (kakao === "setup")
+        showToast("카카오 로그인은 아직 설정 전이에요");
+      else if (kakao === "error") showToast("카카오 로그인에 실패했어요");
+    }
+    void loadKakaoConfig().then((config) => {
+      setKakaoUser(config?.user?.nickname ?? null);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function kakaoLogout() {
+    await fetch("/api/kakao/logout", { method: "POST" }).catch(() => null);
+    kakaoConfigPromise = null;
+    setKakaoUser(null);
+    showToast("로그아웃 됐어요");
+  }
+
   const [ttsSupported, setTtsSupported] = useState(false);
   const [autoRead, setAutoRead] = useState(false);
   const autoReadRef = useRef(false);
@@ -2111,6 +2216,25 @@ export default function Home() {
               </span>
               <span>대화 공유</span>
             </button>
+            {kakaoUser ? (
+              <button
+                type="button"
+                className="sidebar-pinned-item"
+                onClick={() => void kakaoLogout()}
+              >
+                <span className="sidebar-pinned-icon kakao-login-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3C6.5 3 2 6.6 2 11c0 2.9 1.9 5.4 4.7 6.8L5.6 21l3.9-2.1c.8.2 1.6.3 2.5.3 5.5 0 10-3.6 10-8S17.5 3 12 3Z"/></svg>
+                </span>
+                <span>{kakaoUser}님 · 로그아웃</span>
+              </button>
+            ) : (
+              <a className="sidebar-pinned-item" href="/api/kakao/login">
+                <span className="sidebar-pinned-icon kakao-login-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3C6.5 3 2 6.6 2 11c0 2.9 1.9 5.4 4.7 6.8L5.6 21l3.9-2.1c.8.2 1.6.3 2.5.3 5.5 0 10-3.6 10-8S17.5 3 12 3Z"/></svg>
+                </span>
+                <span>카카오 로그인</span>
+              </a>
+            )}
             <div className="sidebar-theme" role="group" aria-label="화면 테마">
               <span className="sidebar-pinned-icon" aria-hidden="true">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

@@ -3802,3 +3802,18 @@ html[data-theme="dark"] .share-menu-cancel{background:#3a3b3c;color:#e4e6eb}
   position: relative;
   z-index: 41;
 }
+
+/* 카카오 로그인 (사이드바 고정됨) */
+.sidebar-pinned-icon.kakao-login-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  background: #fee500;
+  color: #3c1e1e;
+  border-radius: 8px;
+}
+.sidebar-pinned-icon.kakao-login-icon svg {
+  width: 16px;
+  height: 16px;
+}
