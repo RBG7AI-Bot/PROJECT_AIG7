@@ -6,7 +6,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "PROJECT AIG7 — AI 챗봇",
   description: "꼼꼼이와 대화하는 한국어 AI 챗봇",
-  manifest: "/manifest.webmanifest",
+  manifest: "/manifest.webmanifest?v=3",
   applicationName: "꼼꼼이",
   appleWebApp: {
     capable: true,
@@ -14,9 +14,9 @@ export const metadata: Metadata = {
     statusBarStyle: "default",
   },
   icons: {
-    icon: "/icon.svg?v=2",
-    shortcut: "/icon.svg?v=2",
-    apple: "/apple-icon",
+    icon: "/icon.svg?v=3",
+    shortcut: "/icon.svg?v=3",
+    apple: "/apple-icon?v=3",
   },
   other: {
     "apple-mobile-web-app-capable": "yes",

@@ -1,12 +1,12 @@
 /* PROJECT AIG7 서비스 워커: 앱 껍데기만 캐시하고, API/채팅 응답은 절대 캐시하지 않는다. */
-const CACHE = "aig7-shell-v2";
+const CACHE = "aig7-shell-v3";
 const SHELL = [
   "/",
   "/offline.html",
-  "/manifest.webmanifest",
-  "/icons/192",
-  "/icons/512",
-  "/icon.svg",
+  "/manifest.webmanifest?v=3",
+  "/icons/192?v=3",
+  "/icons/512?v=3",
+  "/icon.svg?v=3",
 ];
 
 self.addEventListener("install", (event) => {
@@ -63,8 +63,8 @@ self.addEventListener("fetch", (event) => {
   if (
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/icons/") ||
-    url.pathname === "/manifest.webmanifest" ||
-    url.pathname === "/icon.svg" ||
+    url.pathname === "/manifest.webmanifest?v=3" ||
+    url.pathname === "/icon.svg?v=3" ||
     url.pathname === "/apple-icon"
   ) {
     event.respondWith(

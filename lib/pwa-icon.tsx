@@ -15,7 +15,7 @@ export function slimeIconResponse(size: number, maskable = false) {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "#ffffff",
+          background: maskable ? "#ffffff" : "transparent",
         }}
       >
         <div
@@ -25,7 +25,8 @@ export function slimeIconResponse(size: number, maskable = false) {
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            background: "transparent",
+            background: maskable ? "transparent" : "#ffffff",
+            borderRadius: maskable ? 0 : "50%",
           }}
         >
           <svg
