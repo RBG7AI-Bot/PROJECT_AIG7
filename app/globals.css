@@ -3100,8 +3100,10 @@ body:has(.admin-shell) { background: #f4f4f4; }
   margin: 0 -16px;
 }
 .admin-header h1 { font-size: 16px; font-weight: 600; line-height: 1.375; letter-spacing: 0; color: var(--cds-white); gap: 12px; }
-.admin-slime { border-radius: 0; background: var(--cds-blue-10); }
-.admin-card .admin-slime { border-radius: 0; background: var(--cds-blue-10); }
+.admin-slime { border-radius: 0; background: transparent; padding: 0; }
+.admin-card .admin-slime { border-radius: 0; background: transparent; padding: 0; }
+.admin-login-title { display: flex; align-items: center; gap: 10px; }
+.admin-login-title .admin-slime { width: 44px; height: 44px; margin-bottom: 0; }
 
 /* Carbon 버튼: 각진 모서리, 왼쪽 정렬 패딩 패턴 */
 .admin-button {

@@ -293,8 +293,7 @@ export default function AdminPage() {
     return (
       <main className="admin-shell">
         <div className="admin-card">
-          <img className="admin-slime" src="/icon.svg" alt="꼼꼼이 슬라임" />
-          <h1>관리자 페이지 설정이 필요해요</h1>
+          <h1 className="admin-login-title"><img className="admin-slime" src="/icon.svg" alt="꼼꼼이 슬라임" />관리자 페이지 설정이 필요해요</h1>
           <p>
             아직 관리자 비밀번호가 설정되지 않아서 아무 데이터도 보여주지
             않아요.
@@ -323,8 +322,7 @@ export default function AdminPage() {
     return (
       <main className="admin-shell">
         <form className="admin-card" onSubmit={login}>
-          <img className="admin-slime" src="/icon.svg" alt="꼼꼼이 슬라임" />
-          <h1>PROJECT AIG7 관리자</h1>
+          <h1 className="admin-login-title"><img className="admin-slime" src="/icon.svg" alt="꼼꼼이 슬라임" />PROJECT AIG7 Admin</h1>
           <label className="admin-label" htmlFor="admin-password">
             관리자 비밀번호
           </label>
