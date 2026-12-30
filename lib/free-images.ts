@@ -460,7 +460,11 @@ async function searchGooglePlace(
   );
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
-    if (!res.ok) return [];
+    if (!res.ok) {
+      // 키·주소는 남기지 않고 상태 코드만 기록해 설정 문제를 진단한다.
+      console.warn(`[images] Google Custom Search HTTP ${res.status}`);
+      return [];
+    }
     const data = (await res.json()) as {
       items?: {
         title?: unknown;
@@ -474,6 +478,9 @@ async function searchGooglePlace(
         };
       }[];
     };
+    if (!data.items || data.items.length === 0) {
+      console.warn("[images] Google Custom Search returned no items");
+    }
     const out: FreeImage[] = [];
     const seen = new Set<string>();
     for (const item of data.items ?? []) {
