@@ -156,7 +156,16 @@ type ChatRequest = {
   messages?: ChatMessage[];
   model?: string;
   sentiment?: { label?: string; score?: number };
+  // 카카오톡 등 짧고 빠른 답이 필요한 채널용. 빠른 모델 우선·짧은 프롬프트·
+  // 짧은 최대 토큰으로 답한다. 이미지가 있으면 비전 경로를 그대로 쓴다.
+  fast?: boolean;
 } | null;
+
+const FAST_SYSTEM_PROMPT =
+  "당신은 PROJECT AIG7의 친절한 AI 챗봇 꼼꼼이입니다. 한국어로 핵심만 짧게 답하세요. " +
+  "표와 긴 서론 없이 900자 이내, 보통 3~6문장 또는 짧은 목록으로 답하고, 확실하지 않은 정보는 추정이라고 밝히세요. " +
+  "사용자가 다른 언어로 말하면 그 언어로 답하세요.";
+const FAST_MAX_TOKENS = 700;
 
 
 // 첨부를 검사해 안전한 형태만 남긴다. 문제가 있으면 한국어 오류 문구를 돌려준다.
@@ -297,6 +306,7 @@ export async function POST(request: Request) {
   const hasImages = messages.some((m) =>
     m.attachments.some((a) => a.kind === "image"),
   );
+  const fast = body?.fast === true && !hasImages;
   const attachmentMeta = latestAttachments.map((a) => ({
     kind: a.kind,
     name: a.name,
@@ -357,21 +367,26 @@ export async function POST(request: Request) {
   // 네이버 검색 키가 등록돼 있으면 최신 질문으로 검색해 근거를 붙인다.
   // 키가 없거나 검색이 실패하면 null이라 검색 없이 답한다.
   // 관리자 설정(기본 모델·시스템 프롬프트)도 함께 읽는다. 저장소가 없으면 빈 값이다.
-  const [searchContext, settings] = await Promise.all([
-    latestUserMessage?.content.trim()
-      ? buildNaverSearchContext(latestUserMessage.content)
-      : Promise.resolve(null),
-    getSettings(),
-  ]);
+  // 빠른 모드는 검색·관리자 설정 조회(Redis)를 건너뛰어 첫 응답을 앞당긴다.
+  const [searchContext, settings] = fast
+    ? [null, {}]
+    : await Promise.all([
+        latestUserMessage?.content.trim()
+          ? buildNaverSearchContext(latestUserMessage.content)
+          : Promise.resolve(null),
+        getSettings(),
+      ]);
   const sentimentTone = sentimentLabel ? SENTIMENT_TONE[sentimentLabel] : null;
-  const systemPrompt = [
-    settings.systemPrompt || SYSTEM_PROMPT,
-    FORMAT_GUIDE,
-    sentimentTone,
-    searchContext,
-  ]
-    .filter(Boolean)
-    .join("\n\n");
+  const systemPrompt = fast
+    ? FAST_SYSTEM_PROMPT
+    : [
+        settings.systemPrompt || SYSTEM_PROMPT,
+        FORMAT_GUIDE,
+        sentimentTone,
+        searchContext,
+      ]
+        .filter(Boolean)
+        .join("\n\n");
 
   // 기본 모델은 Gemini다. 고른 모델이 실패하면 Gemini → Groq → Cloudflare →
   // OpenRouter 무료 순으로 조용히 넘어간다.
@@ -383,10 +398,13 @@ export async function POST(request: Request) {
   const fallbackSelected = !apiKey
     ? (models.find(isExternal) ?? models[0])
     : models[0];
+  const groqListed = models.find((m) => m.startsWith(GROQ_PREFIX));
   const selected =
-    body?.model && models.includes(body.model)
-      ? body.model
-      : fallbackSelected;
+    fast && groqListed
+      ? groqListed
+      : body?.model && models.includes(body.model)
+        ? body.model
+        : fallbackSelected;
   const openRouterModels = models.filter((m) => !isExternal(m));
   type Attempt = {
     provider: "openrouter" | "ollama" | "groq" | "cloudflare" | "gemini";
@@ -494,7 +512,11 @@ export async function POST(request: Request) {
     const timeout = new AbortController();
     const timer = setTimeout(
       () => timeout.abort(),
-      attempt.provider === "gemini" ? 60_000 : ATTEMPT_TIMEOUT_MS,
+      fast
+        ? 15_000
+        : attempt.provider === "gemini"
+          ? 60_000
+          : ATTEMPT_TIMEOUT_MS,
     );
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     try {
@@ -528,6 +550,14 @@ export async function POST(request: Request) {
                 ? `https://generativelanguage.googleapis.com/v1beta/models/${attempt.model}:streamGenerateContent?alt=sse`
                 : "https://openrouter.ai/api/v1/chat/completions";
       const geminiBody = {
+        ...(fast
+          ? {
+              generationConfig: {
+                maxOutputTokens: FAST_MAX_TOKENS,
+                thinkingConfig: { thinkingBudget: 0 },
+              },
+            }
+          : {}),
         systemInstruction: { parts: [{ text: systemPrompt }] },
         contents: messages.map((m) => {
           const upstream = toUpstreamMessage(m);
@@ -580,13 +610,26 @@ export async function POST(request: Request) {
               },
         body: JSON.stringify(
           attempt.provider === "cloudflare"
-            ? { messages: textMessages, stream: true, max_tokens: 2048 }
+            ? {
+                messages: textMessages,
+                stream: true,
+                max_tokens: fast ? FAST_MAX_TOKENS : 2048,
+              }
             : attempt.provider === "gemini"
               ? geminiBody
               : {
                   model: attempt.model,
                   stream: true,
                   messages: upstreamMessages,
+                  ...(fast
+                    ? {
+                        max_completion_tokens: FAST_MAX_TOKENS,
+                        // Groq GPT-OSS는 추론 단계를 낮춰야 첫 답이 빨라진다.
+                        ...(attempt.provider === "groq"
+                          ? { reasoning_effort: "low" }
+                          : {}),
+                      }
+                    : {}),
                 },
         ),
         // 클라이언트가 중지하거나 연결을 끊으면 업스트림 요청도 함께 취소한다.

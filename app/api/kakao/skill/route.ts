@@ -138,6 +138,7 @@ async function generateReply(
     .update(kakaoUserId || "anonymous")
     .digest("hex")
     .slice(0, 16);
+  const startedAt = Date.now();
   const res = await fetch(`${origin}/api/chat`, {
     method: "POST",
     headers: {
@@ -146,10 +147,17 @@ async function generateReply(
     },
     body: JSON.stringify({
       messages: [{ role: "user", content: utterance }],
+      // 카카오톡은 빠른 Groq 우선·짧은 답변 모드로 호출한다.
+      fast: true,
     }),
-    signal: AbortSignal.timeout(55_000),
+    signal: AbortSignal.timeout(45_000),
     cache: "no-store",
   });
+  console.info(
+    "카카오 스킬 답변",
+    res.headers.get("x-model") || "unknown",
+    `${Date.now() - startedAt}ms`,
+  );
   if (!res.ok) {
     const data = (await res.json().catch(() => null)) as {
       error?: string;
