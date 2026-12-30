@@ -14,7 +14,14 @@ type KakaoSkillRequest = {
   userRequest?: {
     utterance?: string;
     callbackUrl?: string;
-    user?: { id?: string };
+    user?: {
+      id?: string;
+      properties?: {
+        botUserKey?: string;
+        plusfriendUserKey?: string;
+        appUserId?: string;
+      };
+    };
   };
   action?: { params?: Record<string, string> };
 } | null;
@@ -99,6 +106,27 @@ function validCallbackUrl(raw: string | undefined): string | null {
   }
 }
 
+
+// 허용 목록: KAKAO_ALLOWED_USER_KEYS에 botUserKey를 쉼표/공백/줄바꿈으로 나열하면
+// 그 사용자만 챗봇을 쓸 수 있다. 비어 있으면 누구나 사용 가능(초기 설정용).
+// 본인 키 확인: 카카오톡에서 "내 사용자 키"라고 보내면 본인에게만 키를 알려준다.
+function userKeys(body: KakaoSkillRequest): string[] {
+  const user = body?.userRequest?.user;
+  return [
+    user?.properties?.botUserKey,
+    user?.id,
+    user?.properties?.plusfriendUserKey,
+    user?.properties?.appUserId,
+  ].filter((v): v is string => Boolean(v?.trim())).map((v) => v.trim());
+}
+
+function isAllowed(body: KakaoSkillRequest): boolean {
+  const raw = process.env.KAKAO_ALLOWED_USER_KEYS?.trim();
+  if (!raw) return true;
+  const allowed = new Set(raw.split(/[\s,]+/).filter(Boolean));
+  return userKeys(body).some((key) => allowed.has(key));
+}
+
 async function generateReply(
   request: Request,
   utterance: string,
@@ -161,6 +189,24 @@ export async function POST(request: Request) {
   if (!utterance) {
     return NextResponse.json(
       simpleTextResponse("안녕하세요! 꼼꼼이예요. 궁금한 걸 물어봐 주세요."),
+    );
+  }
+  // 본인 키 확인 명령은 허용 목록과 무관하게 본인에게만 답한다.
+  if (/^(내\s*(사용자\s*)?키|botUserKey)$/i.test(utterance)) {
+    const key = userKeys(body)[0];
+    return NextResponse.json(
+      simpleTextResponse(
+        key
+          ? `내 사용자 키예요. 관리자에게만 개인적으로 전해 주세요.\n\n${key}`
+          : "사용자 키를 확인할 수 없어요.",
+      ),
+    );
+  }
+  if (!isAllowed(body)) {
+    return NextResponse.json(
+      simpleTextResponse(
+        "이 챗봇은 허용된 분만 사용할 수 있어요. 사용을 원하시면 관리자에게 문의해 주세요. (본인 확인용 키는 '내 사용자 키'라고 보내면 확인할 수 있어요.)",
+      ),
     );
   }
   if (utterance.length > 4000) {
