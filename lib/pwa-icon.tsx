@@ -5,7 +5,7 @@ import { ImageResponse } from "next/og";
  * maskable이면 안전 영역(가운데 80%) 안에 슬라임을 넣어 잘리지 않게 한다.
  */
 export function slimeIconResponse(size: number, maskable = false) {
-  const slime = Math.round(size * (maskable ? 0.68 : 0.86));
+  const slime = Math.round(size * (maskable ? 0.72 : 0.94));
   return new ImageResponse(
     (
       <div
@@ -15,7 +15,7 @@ export function slimeIconResponse(size: number, maskable = false) {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "linear-gradient(120deg, #0064e0 0%, #0082fb 100%)",
+          background: "#ffffff",
         }}
       >
         <div
@@ -25,8 +25,7 @@ export function slimeIconResponse(size: number, maskable = false) {
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            background: "#ffffff",
-            borderRadius: "50%",
+            background: "transparent",
           }}
         >
           <svg
