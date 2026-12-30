@@ -13,10 +13,12 @@ export type FreeImage = {
   source: string;
 };
 
-const TOPIC_RE =
-  /여행|관광|명소|핫플|가볼|볼거리|먹거리|숙소|호텔|온천|해변|바다|섬|산|공원|축제|도시|마을|소도시|풍경|사진|일본|한국|제주|부산|서울|교토|오사카|도쿄|홋카이도|오키나와|마쓰에|travel|trip|tour|visit|hotel|beach|island|festival/i;
+// 단순 대화(인사·농담·번역·계산·코드·창작)는 이미지를 붙이지 않는다.
+// 그 외 질문은 주제 개체를 뽑아 관련 이미지를 찾고, 확실하지 않으면 비운다.
+const SKIP_RE =
+  /^(안녕|하이|헬로|고마워|감사|잘자|굿모닝)|농담|웃긴|번역|영어로|일본어로|중국어로|시\s*(써|지어)|소설|자기소개|몇\s*살|이름이|코드|함수|버그|에러|계산|더하기|빼기|곱하기|나누기|hello|hi\b|joke|translate/i;
 
-type Place = { ko: string; en: string; query?: string; token?: string };
+type Place = { ko: string; en: string; query?: string; token?: string; also?: string };
 
 // 한국어 지명 -> Commons 검색이 잘 되는 영어 지명.
 const PLACES: Place[] = [
@@ -110,15 +112,101 @@ const PLACES: Place[] = [
   { ko: "싱가포르", en: "Singapore" },
 ];
 
+
+// 제품·기술·음식·동물·명소 등 일반 주제 개체. 여행 지명과 같은 방식으로
+// 답변/질문에 등장한 개체만 특정해 검색한다.
+const TOPICS: Place[] = [
+  { ko: "갤럭시북", en: "Samsung Notebook", query: "Samsung Notebook laptop", token: "samsung", also: "notebook|laptop|galaxy book" },
+  { ko: "갤럭시 북", en: "Samsung Notebook", query: "Samsung Notebook laptop", token: "samsung", also: "notebook|laptop|galaxy book" },
+  { ko: "LG 그램", en: "LG gram", query: "LG gram laptop", token: "lg gram", also: "gram" },
+  { ko: "엘지 그램", en: "LG gram", query: "LG gram laptop", token: "lg gram" },
+  { ko: "그램 노트북", en: "LG gram", query: "LG gram laptop", token: "lg gram" },
+  { ko: "맥북", en: "MacBook", query: "MacBook laptop" },
+  { ko: "아이폰", en: "iPhone", query: "iPhone" },
+  { ko: "아이패드", en: "iPad", query: "iPad tablet" },
+  { ko: "에어팟", en: "AirPods", query: "AirPods" },
+  { ko: "애플워치", en: "Apple Watch", query: "Apple Watch", token: "apple watch" },
+  { ko: "갤럭시워치", en: "Galaxy Watch", query: "Samsung Galaxy Watch", token: "galaxy watch" },
+  { ko: "서피스", en: "Surface", query: "Microsoft Surface laptop", token: "surface", also: "surface|laptop" },
+  { ko: "씽크패드", en: "ThinkPad", query: "ThinkPad laptop" },
+  { ko: "플레이스테이션", en: "PlayStation", query: "PlayStation console" },
+  { ko: "닌텐도", en: "Nintendo", query: "Nintendo Switch", token: "nintendo" },
+  { ko: "엑스박스", en: "Xbox", query: "Xbox console" },
+  { ko: "테슬라", en: "Tesla", query: "Tesla car", token: "tesla" },
+  { ko: "노트북", en: "Laptop", query: "laptop computer", token: "laptop" },
+  { ko: "스마트폰", en: "Smartphone", query: "smartphone" },
+  { ko: "태블릿", en: "Tablet", query: "tablet computer", token: "tablet" },
+  { ko: "헤드폰", en: "Headphones", query: "headphones" },
+  { ko: "드론", en: "Drone", query: "drone aircraft", token: "drone" },
+  { ko: "로봇", en: "Robot", query: "robot" },
+  { ko: "양자컴퓨터", en: "Quantum computer", query: "quantum computer", token: "quantum" },
+  { ko: "반도체", en: "Semiconductor", query: "semiconductor chip", token: "semiconductor|chip", also: "semiconductor|chip|wafer" },
+  { ko: "전기차", en: "Electric car", query: "electric car", token: "electric" },
+  { ko: "자전거", en: "Bicycle", query: "bicycle" },
+  { ko: "비행기", en: "Airplane", query: "airplane" },
+  { ko: "기차", en: "Train", query: "train railway", token: "train" },
+  { ko: "고양이", en: "Cat", query: "cat" },
+  { ko: "강아지", en: "Dog", query: "dog puppy", token: "dog|puppy", also: "dog|puppy" },
+  { ko: "판다", en: "Panda", query: "giant panda", token: "panda" },
+  { ko: "코알라", en: "Koala", query: "koala" },
+  { ko: "캥거루", en: "Kangaroo", query: "kangaroo" },
+  { ko: "펭귄", en: "Penguin", query: "penguin" },
+  { ko: "호랑이", en: "Tiger", query: "tiger" },
+  { ko: "사자", en: "Lion", query: "lion" },
+  { ko: "코끼리", en: "Elephant", query: "elephant" },
+  { ko: "기린", en: "Giraffe", query: "giraffe" },
+  { ko: "여우", en: "Fox", query: "fox animal", token: "fox" },
+  { ko: "토끼", en: "Rabbit", query: "rabbit" },
+  { ko: "고래", en: "Whale", query: "whale" },
+  { ko: "상어", en: "Shark", query: "shark" },
+  { ko: "문어", en: "Octopus", query: "octopus" },
+  { ko: "커피", en: "Coffee", query: "coffee cup", token: "coffee" },
+  { ko: "김치", en: "Kimchi", query: "kimchi" },
+  { ko: "비빔밥", en: "Bibimbap", query: "bibimbap" },
+  { ko: "불고기", en: "Bulgogi", query: "bulgogi" },
+  { ko: "떡볶이", en: "Tteokbokki", query: "tteokbokki" },
+  { ko: "라면", en: "Ramen", query: "ramen noodles", token: "ramen" },
+  { ko: "초밥", en: "Sushi", query: "sushi" },
+  { ko: "피자", en: "Pizza", query: "pizza" },
+  { ko: "햄버거", en: "Hamburger", query: "hamburger" },
+  { ko: "맥주", en: "Beer", query: "beer glass", token: "beer" },
+  { ko: "와인", en: "Wine", query: "wine glass", token: "wine" },
+  { ko: "벚꽃", en: "Cherry blossom", query: "cherry blossom", token: "cherry" },
+  { ko: "무지개", en: "Rainbow", query: "rainbow" },
+  { ko: "폭포", en: "Waterfall", query: "waterfall" },
+  { ko: "화산", en: "Volcano", query: "volcano" },
+  { ko: "사막", en: "Desert", query: "desert dunes", token: "desert" },
+  { ko: "에펠탑", en: "Eiffel Tower", query: "Eiffel Tower Paris", token: "eiffel" },
+  { ko: "자유의 여신상", en: "Statue of Liberty", query: "Statue of Liberty", token: "liberty" },
+  { ko: "만리장성", en: "Great Wall", query: "Great Wall of China", token: "great wall" },
+  { ko: "피라미드", en: "Pyramid", query: "pyramid Egypt", token: "pyramid" },
+  { ko: "타지마할", en: "Taj Mahal", query: "Taj Mahal", token: "taj mahal" },
+  { ko: "콜로세움", en: "Colosseum", query: "Colosseum Rome", token: "colosseum" },
+  { ko: "경복궁", en: "Gyeongbokgung", query: "Gyeongbokgung palace", token: "gyeongbokgung" },
+  { ko: "한강", en: "Han River", query: "Han River Seoul", token: "han river" },
+  { ko: "한복", en: "Hanbok", query: "hanbok" },
+  { ko: "태권도", en: "Taekwondo", query: "taekwondo" },
+  { ko: "축구", en: "Soccer", query: "soccer football", token: "soccer|football", also: "soccer|football" },
+  { ko: "야구", en: "Baseball", query: "baseball" },
+  { ko: "농구", en: "Basketball", query: "basketball" },
+  { ko: "테니스", en: "Tennis", query: "tennis" },
+  { ko: "골프", en: "Golf", query: "golf course", token: "golf" },
+  { ko: "캠핑", en: "Camping", query: "camping tent", token: "camping|camp", also: "camping|camp|tent" },
+  { ko: "낚시", en: "Fishing", query: "fishing" },
+  { ko: "요가", en: "Yoga", query: "yoga" },
+  { ko: "보름달", en: "Moon", query: "full moon", token: "moon" },
+];
+const ALL_ENTITIES: Place[] = [...TOPICS, ...PLACES];
+
 export function isImageTopic(text: string): boolean {
-  return TOPIC_RE.test(text);
+  return text.trim().length >= 4 && !SKIP_RE.test(text.trim());
 }
 
 // 텍스트에 등장한 지명을 등장 순서대로(중복 제거) 찾는다.
 function findPlaces(text: string): Place[] {
   const found: { place: Place; at: number }[] = [];
   const seen = new Set<string>();
-  for (const place of PLACES) {
+  for (const place of ALL_ENTITIES) {
     const at = text.indexOf(place.ko);
     if (at >= 0 && !seen.has(place.en)) {
       seen.add(place.en);
@@ -131,12 +219,44 @@ function findPlaces(text: string): Place[] {
 // 답변이 있으면 답변 속 추천 지명이 기준이다. 답변에 아는 지명이 없으면
 // 무관한 이미지를 붙이느니 붙이지 않는다. 답변 없이 일반 질문만 온 경우
 // (예: "일본 소도시 여행")에는 대표 소도시 사진으로 답한다.
-export function pickPlaces(question: string, answer?: string): Place[] {
-  if (answer && answer.trim()) {
-    return findPlaces(answer).slice(0, 3);
+const EN_STOP = new Set(["The","This","That","What","When","Where","Which","January","February","March","April","May","June","July","August","September","October","November","December","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday","Korea","Korean","Japan","Japanese","Pro","Max","Ultra","Plus","Air","New","Best","Top"]);
+// 사전에 없는 개체: 질문에 나온 영어 고유명사구와 답변에서 굵게 표시된
+// 영어 용어만 후보로 삼는다(무작위 단어 검색으로 무관한 사진이 나오는 것 방지).
+function extractEnglishEntities(question: string, answer?: string): Place[] {
+  const sources = [question, ...(answer?.match(/\*\*([^*]{2,40})\*\*/g) ?? [])];
+  const out: Place[] = []; const seen = new Set<string>();
+  for (const src of sources) {
+    const matches = src.match(/\b[A-Z][a-z]{2,}(?:\s+(?:[A-Z][a-z]{2,}|[0-9]+[A-Za-z]*|Pro|Max|Ultra|Air|Plus)){0,3}\b/g) ?? [];
+    for (const m of matches) {
+      const words = m.split(/\s+/);
+      if (words.every((w) => EN_STOP.has(w))) continue;
+      const key = m.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ ko: m, en: m, query: m, token: words[0].toLowerCase() });
+      if (out.length >= 3) return out;
+    }
   }
-  const fromQuestion = findPlaces(question);
-  if (fromQuestion.length > 0) return fromQuestion.slice(0, 3);
+  return out;
+}
+
+export function pickPlaces(question: string, answer?: string): Place[] {
+  const merged: Place[] = []; const seen = new Set<string>();
+  // 질문 개체(비교 대상 등)를 먼저, 답변 추천 개체를 뒤에 둔다.
+  for (const p of [...findPlaces(question), ...(answer ? findPlaces(answer) : [])]) {
+    if (!seen.has(p.en)) { seen.add(p.en); merged.push(p); }
+  }
+  // 일반 "노트북"은 구체 제품이 있으면 빼고, 구체 개체가 없을 때만 쓴다.
+  const specific = merged.filter((p) => p.en !== "Laptop");
+  const picked = (specific.length > 0 ? specific : merged).slice(0, 3);
+  if (picked.length > 0) return picked;
+  if (answer && answer.trim()) {
+    const en = extractEnglishEntities(question, answer);
+    if (en.length > 0) return en;
+    return [];
+  }
+  const fromQuestion = extractEnglishEntities(question);
+  if (fromQuestion.length > 0) return fromQuestion;
   if (/일본|japan/i.test(question)) {
     return PLACES.filter((p) =>
       ["Tsuwano", "Usuki", "Yokote"].includes(p.en),
@@ -151,9 +271,9 @@ export function pickPlaces(question: string, answer?: string): Place[] {
 }
 
 const REJECT_RE =
-  /nasa|space|earth|astronaut|satellite|\biss\b|collage|portrait|selfie|screenshot|\bmap\b|flag|logo|diagram|chart|station|ticket|interior|aerial|city hall|elementary|school|aquarium|diver|studio|mall|branch|museum|people|\bman\b|\bwoman\b|face/i;
+  /nasa|space|earth|astronaut|satellite|\biss\b|collage|portrait|selfie|screenshot|\bmap\b|flag|logo|diagram|chart|station|ticket|interior|aerial|city hall|elementary|school|aquarium|diver|studio|mall|branch|museum|people|\bman\b|\bwoman\b|face|bottom|mainboard|battery|charger|packaging|advertisement|poster|manual|box/i;
 const SCENERY_RE =
-  /castle|temple|shrine|street|canal|river|mountain|snow|festival|onsen|coast|lake|park|garden|town|village|bridge|beach|island|hanok|palace|tower|harbor|harbour|valley|forest|waterfall/i;
+  /castle|temple|shrine|street|canal|river|mountain|snow|festival|onsen|coast|lake|park|garden|town|village|bridge|beach|island|hanok|palace|tower|harbor|harbour|valley|forest|waterfall|laptop|notebook|computer|phone|console|car/i;
 
 const cache = new Map<string, { at: number; images: FreeImage[] }>();
 const CACHE_MS = 60 * 60 * 1000;
@@ -198,7 +318,8 @@ async function searchPlace(place: Place, limit: number): Promise<FreeImage[]> {
       const cleanTitle = title.replace(/^File:/, "");
       const lower = cleanTitle.toLowerCase();
       // 제목에 지명이 없으면 관련성을 보장할 수 없어 버린다.
-      if (!lower.includes(token)) continue;
+      if (!new RegExp(token).test(lower)) continue;
+      if (place.also && !new RegExp(place.also).test(lower)) continue;
       if (REJECT_RE.test(cleanTitle)) continue;
       const info = (
         page.imageinfo as Record<string, unknown>[] | undefined
@@ -261,6 +382,10 @@ const FALLBACK_FILES: Record<string, string> = {
   Matsue: "File:Matsue castle01bs4592.jpg",
   Kiyosato: "File:Kiyosato highland Jan 18, 2013 - Flickr - odako1.jpg",
   Oga: "File:Oga Onsenn-kyo.jpg",
+  "LG gram": "File:LG GRAM 15Z970 (1).jpg",
+  "Samsung Notebook": "File:Samsung Notebook 9 With Pen.jpg",
+  Cat: "File:Cat November 2010-1a.jpg",
+  Panda: "File:Giant Panda in Beijing Zoo 1.JPG",
 };
 
 async function fallbackImage(place: Place): Promise<FreeImage[]> {
@@ -316,7 +441,8 @@ export async function searchFreeImages(
   const perPlace = places.length === 1 ? 3 : 1;
   const results: FreeImage[][] = [];
   for (const place of places) {
-    const found = await searchPlace(place, perPlace);
+    let found = await searchPlace(place, perPlace);
+    if (found.length === 0) found = await searchPlace(place, perPlace); // Commons 간헐적 빈 결과 재시도
     results.push(found.length > 0 ? found : await fallbackImage(place));
   }
   const images = results.flat().slice(0, 3);
