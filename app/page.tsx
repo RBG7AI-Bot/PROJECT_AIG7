@@ -2106,16 +2106,17 @@ export default function Home() {
           )}
         </ul>
 
-        <a className="sidebar-pinned-item sidebar-admin-bottom" href="/admin">
-          <span className="sidebar-pinned-icon" aria-hidden="true">▦</span>
-          <span>관리자 페이지</span>
-          <span className="sidebar-pinned-arrow" aria-hidden="true">›</span>
-        </a>
-
         <div className="sidebar-bottom">
           <span className="sidebar-avatar" aria-hidden="true">
             <MascotFace mood="happy" />
           </span>
+          <a
+            className="sidebar-admin-icon"
+            href="/admin"
+            aria-label="관리자 페이지"
+          >
+            <span aria-hidden="true">▦</span>
+          </a>
           <button
             type="button"
             className="sidebar-new"

@@ -3680,5 +3680,20 @@ html[data-theme="dark"] .model-pill:hover {
 /* 사이드바: 검색 상단, 관리자 페이지 하단 */
 .sidebar-search-top { padding: 0 2px 4px; }
 .sidebar-search-top input { width: 100%; }
-.sidebar-admin-bottom { margin-top: 6px; }
 .sidebar-bottom { justify-content: space-between; }
+
+/* 관리자: 하단 작은 아이콘만 (글자 없음, 눈에 안 띄게) */
+.sidebar-admin-icon {
+  margin-left: auto;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: 13px;
+  text-decoration: none;
+  opacity: 0.45;
+}
+.sidebar-admin-icon:hover { opacity: 1; background: #f0f2f5; }
+html[data-theme="dark"] .sidebar-admin-icon:hover { background: #3a3b3c; }
