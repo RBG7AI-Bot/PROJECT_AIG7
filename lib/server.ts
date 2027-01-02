@@ -317,6 +317,19 @@ export function geminiModel(): string {
   return process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
 }
 
+// Meta Muse 모델. MUSE_API_KEY가 등록돼 있을 때만 "muse/<모델>"로 나타난다.
+// 유료라서 자동 전환 대상에는 넣지 않고, 직접 고를 때만 호출한다.
+export const MUSE_PREFIX = "muse/";
+const DEFAULT_MUSE_MODEL = "muse-spark-1.3";
+
+export function museApiKey(): string | undefined {
+  return process.env.MUSE_API_KEY?.trim() || undefined;
+}
+
+export function museModel(): string {
+  return process.env.MUSE_MODEL?.trim() || DEFAULT_MUSE_MODEL;
+}
+
 // 화면에서 고를 수 있는 모델. 첫 번째가 기본값이며, 이 목록 밖의 모델은 호출하지 않는다.
 // 기본값은 무료 한도가 넉넉한 Gemini(키가 있을 때)이고, 그다음 Groq,
 // OpenRouter 무료 모델 순이다. OpenRouter 무료 모델은 하루 한도가 작아 뒤로 둔다.
@@ -338,6 +351,7 @@ export function allowedModels(defaultOverride?: string): string[] {
     models.push(`${CLOUDFLARE_PREFIX}${cloudflareModel()}`);
   }
   if (ollamaApiKey()) models.push(`${OLLAMA_PREFIX}${ollamaModel()}`);
+  if (museApiKey()) models.push(`${MUSE_PREFIX}${museModel()}`);
   if (defaultOverride && models.includes(defaultOverride)) {
     return [defaultOverride, ...models.filter((m) => m !== defaultOverride)];
   }

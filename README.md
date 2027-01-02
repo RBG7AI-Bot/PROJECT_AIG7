@@ -34,10 +34,14 @@ npm run dev
 | `CLOUDFLARE_MODEL` | 사용할 Workers AI 모델 ID (선택) | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` |
 | `GEMINI_API_KEY` | Google Gemini API 키 (선택). https://aistudio.google.com/apikey 에서 발급 | (없으면 Gemini 모델이 목록에 안 나옴) |
 | `GEMINI_MODEL` | 사용할 Gemini 모델 ID (선택) | `gemini-3.5-flash-lite` (무료 티어 있음) |
+| `MUSE_API_KEY` | Meta Muse API 키 (선택, 유료). https://dev.meta.ai/ 에서 발급 | (없으면 목록에 표시 안 함) |
+| `MUSE_MODEL` | 사용할 Muse 모델 ID (선택) | `muse-spark-1.3` |
 
 네이버 키 두 개를 모두 등록하면, 챗봇이 답변 전에 네이버 웹문서·뉴스·블로그를 검색해 그 결과를 근거로 답하고 출처 링크를 표시합니다. 키가 없거나 검색이 실패하면 기존처럼 검색 없이 답합니다.
 
 `OLLAMA_API_KEY`를 등록하면 모델 선택 목록에 `ollama/<모델>`이 나타납니다. 그 모델을 직접 고를 때만 Ollama 클라우드(https://ollama.com/v1)를 호출하고, 기본 모델은 무료 Gemini 모델이라 고르지 않으면 Ollama 요금이 나가지 않습니다. Ollama 호출이 실패하면 Gemini → Groq → OpenRouter 무료 순으로 자동 전환됩니다. Ollama 클라우드는 사용량에 따라 요금이 부과될 수 있으니 ollama.com의 요금 안내를 확인하세요.
+
+`MUSE_API_KEY`를 등록하면 모델 선택 목록에 `muse/<모델>`이 나타납니다. 직접 고를 때만 Meta API(https://api.meta.ai/v1)를 호출하고, 다른 모델이 실패했을 때 대신 쓰지 않습니다. 이미지가 있으면 기존 비전 모델이 답합니다. 사이트를 여는 누구나 고를 수 있고 요금은 키 소유자에게 나오므로, Meta 쪽 사용 한도를 먼저 정하세요. 관리자 페이지에서 Muse를 기본 모델로 저장하면 모든 대화에 요금이 나갑니다.
 
 `GROQ_API_KEY`를 등록하면 `groq/openai/gpt-oss-120b`이, `CLOUDFLARE_ACCOUNT_ID`와 `CLOUDFLARE_API_TOKEN`을 모두 등록하면 `cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast`가 모델 선택 목록에 나타납니다. Groq는 Gemini가 실패했을 때 폴백으로도 호출되고, Cloudflare는 직접 고르거나 앞 제공자들이 실패했을 때 호출됩니다. 실패하면 OpenRouter 무료 모델로 자동 전환됩니다. Groq와 Cloudflare Workers AI 모두 무료 사용량이 있지만 한도를 넘으면 요금이 부과될 수 있으니 각 서비스의 요금 안내를 확인하세요.
 

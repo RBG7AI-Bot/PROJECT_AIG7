@@ -8,6 +8,8 @@ import {
   cloudflareApiToken,
   GEMINI_PREFIX,
   geminiApiKey,
+  MUSE_PREFIX,
+  museApiKey,
   GROQ_PREFIX,
   groqApiKey,
   isRateLimited,
@@ -344,10 +346,11 @@ export async function POST(request: Request) {
   const ollamaKey = ollamaApiKey();
   const groqKey = groqApiKey();
   const geminiKey = geminiApiKey();
+  const museKey = museApiKey();
   const cfAccountId = cloudflareAccountId();
   const cfToken = cloudflareApiToken();
   const hasCloudflare = Boolean(cfAccountId && cfToken);
-  if (!apiKey && !ollamaKey && !groqKey && !hasCloudflare && !geminiKey) {
+  if (!apiKey && !ollamaKey && !groqKey && !hasCloudflare && !geminiKey && !museKey) {
     // 데모 모드: 키가 없어도 배포된 앱이 끝까지 동작하도록 안내 답변을 돌려준다.
     after(() =>
       logChat({
@@ -391,7 +394,7 @@ export async function POST(request: Request) {
   // 기본 모델은 Gemini다. 고른 모델이 실패하면 Gemini → Groq → Cloudflare →
   // OpenRouter 무료 순으로 조용히 넘어간다.
   const models = allowedModels(settings.defaultModel);
-  const EXTERNAL_PREFIXES = [OLLAMA_PREFIX, GROQ_PREFIX, CLOUDFLARE_PREFIX, GEMINI_PREFIX];
+  const EXTERNAL_PREFIXES = [OLLAMA_PREFIX, GROQ_PREFIX, CLOUDFLARE_PREFIX, GEMINI_PREFIX, MUSE_PREFIX];
   const isExternal = (m: string) =>
     EXTERNAL_PREFIXES.some((prefix) => m.startsWith(prefix));
   // OpenRouter 키가 없으면 등록된 외부 제공자 모델을 기본으로 쓴다.
@@ -407,7 +410,7 @@ export async function POST(request: Request) {
         : fallbackSelected;
   const openRouterModels = models.filter((m) => !isExternal(m));
   type Attempt = {
-    provider: "openrouter" | "ollama" | "groq" | "cloudflare" | "gemini";
+    provider: "openrouter" | "ollama" | "groq" | "cloudflare" | "gemini" | "muse";
     model: string;
   };
   const attempts: Attempt[] = [];
@@ -458,6 +461,8 @@ export async function POST(request: Request) {
       addAttempt("groq", selected.slice(GROQ_PREFIX.length));
     } else if (selected.startsWith(CLOUDFLARE_PREFIX) && hasCloudflare) {
       addAttempt("cloudflare", selected.slice(CLOUDFLARE_PREFIX.length));
+    } else if (selected.startsWith(MUSE_PREFIX) && museKey) {
+      addAttempt("muse", selected.slice(MUSE_PREFIX.length));
     } else if (apiKey && !isExternal(selected)) {
       // OpenRouter 모델을 직접 골랐으면 그 모델을 먼저 시도한다.
       addAttempt("openrouter", selected);
@@ -514,7 +519,7 @@ export async function POST(request: Request) {
       () => timeout.abort(),
       fast
         ? 15_000
-        : attempt.provider === "gemini"
+        : attempt.provider === "gemini" || attempt.provider === "muse"
           ? 60_000
           : ATTEMPT_TIMEOUT_MS,
     );
@@ -548,7 +553,9 @@ export async function POST(request: Request) {
               ? `https://api.cloudflare.com/client/v4/accounts/${cfAccountId}/ai/run/${attempt.model}`
               : attempt.provider === "gemini"
                 ? `https://generativelanguage.googleapis.com/v1beta/models/${attempt.model}:streamGenerateContent?alt=sse`
-                : "https://openrouter.ai/api/v1/chat/completions";
+                : attempt.provider === "muse"
+                  ? "https://api.meta.ai/v1/chat/completions"
+                  : "https://openrouter.ai/api/v1/chat/completions";
       const geminiBody = {
         ...(fast
           ? {
@@ -595,7 +602,9 @@ export async function POST(request: Request) {
               ? cfToken
               : attempt.provider === "gemini"
                 ? geminiKey
-                : apiKey;
+                : attempt.provider === "muse"
+                  ? museKey
+                  : apiKey;
       const res = await fetch(endpoint, {
         method: "POST",
         headers:
@@ -707,7 +716,9 @@ export async function POST(request: Request) {
               ? `${CLOUDFLARE_PREFIX}${attempt.model}`
               : attempt.provider === "gemini"
                 ? `${GEMINI_PREFIX}${attempt.model}`
-                : attempt.model;
+                : attempt.provider === "muse"
+                  ? `${MUSE_PREFIX}${attempt.model}`
+                  : attempt.model;
       const activeReader = reader;
       const firstChunk = fullReply;
       let restBuffer = buffer;

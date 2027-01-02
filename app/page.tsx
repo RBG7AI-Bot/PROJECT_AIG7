@@ -689,6 +689,7 @@ function friendlyModel(id: string): { name: string; desc: string } {
   if (id === "openrouter/free") return { name: "자동 선택", desc: "무료" };
   if (lower.startsWith("gemini"))
     return { name: lower.includes("pro") ? "Gemini Pro" : "Gemini Flash", desc: "무료 · 빠름" };
+  if (lower.startsWith("muse/")) return { name: "Muse Spark", desc: "유료" };
   if (lower.startsWith("groq")) return { name: "Groq GPT-OSS", desc: "빠름" };
   if (lower.startsWith("cloudflare")) return { name: "Cloudflare Llama", desc: "무료 한도" };
   if (lower.startsWith("ollama")) return { name: "Ollama", desc: "클라우드" };
